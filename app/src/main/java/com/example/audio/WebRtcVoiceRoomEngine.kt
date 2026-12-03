@@ -123,13 +123,14 @@ class WebRtcVoiceRoomEngine(
             }
         }
 
-        audioModule = JavaAudioDeviceModule.builder(appContext)
+        val createdAudioModule = JavaAudioDeviceModule.builder(appContext)
             .setUseHardwareAcousticEchoCanceler(true)
             .setUseHardwareNoiseSuppressor(true)
             .createAudioDeviceModule()
+        audioModule = createdAudioModule
 
         factory = PeerConnectionFactory.builder()
-            .setAudioDeviceModule(audioModule)
+            .setAudioDeviceModule(createdAudioModule)
             .createPeerConnectionFactory()
 
         val createdFactory = checkNotNull(factory)
@@ -230,8 +231,9 @@ class WebRtcVoiceRoomEngine(
                         publishError("Falha na sinalização de áudio: ${error.localizedMessage}")
                         return@addSnapshotListener
                     }
-                    val answer = snapshot?.get("answer") as? Map<*, *> ?: return@addSnapshotListener
-                    if (snapshot.getString("sessionId") != sessionId || session.remoteDescriptionApplied) return@addSnapshotListener
+                    val currentSnapshot = snapshot ?: return@addSnapshotListener
+                    val answer = currentSnapshot.get("answer") as? Map<*, *> ?: return@addSnapshotListener
+                    if (currentSnapshot.getString("sessionId") != sessionId || session.remoteDescriptionApplied) return@addSnapshotListener
                     val sdp = answer["sdp"] as? String ?: return@addSnapshotListener
                     setRemoteDescription(session, SessionDescription(SessionDescription.Type.ANSWER, sdp))
                 }
@@ -346,7 +348,7 @@ class WebRtcVoiceRoomEngine(
             override fun onSetSuccess() {
                 session.remoteDescriptionApplied = true
                 session.remoteDescriptionReady = true
-                session.pendingCandidates.toList().forEach(session.peerConnection::addIceCandidate)
+                session.pendingCandidates.toList().forEach { candidate -> session.peerConnection.addIceCandidate(candidate) }
                 session.pendingCandidates.clear()
                 afterSet?.invoke()
                 publishState()
