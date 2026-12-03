@@ -310,10 +310,12 @@ fun LivePartyRoomScreen(
 
         if (voiceAudioState.isActive || voiceAudioState.error != null) {
             Text(
-                text = voiceAudioState.error ?: if (voiceAudioState.connectedPeers > 0) {
-                    "Áudio conectado com ${voiceAudioState.connectedPeers} participante(s)"
-                } else {
-                    "Microfone ativo · aguardando outros participantes"
+                text = voiceAudioState.error ?: when {
+                    voiceAudioState.connectedPeers > 0 ->
+                        "Áudio conectado com ${voiceAudioState.connectedPeers} participante(s)"
+                    voiceAudioState.activePeers > 0 ->
+                        "Conectando áudio com ${voiceAudioState.activePeers} participante(s)"
+                    else -> "Microfone ativo · aguardando outros participantes"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (voiceAudioState.error != null) Color(0xFFFF7A7A) else VictoryMint,
