@@ -562,9 +562,9 @@ test("Admin Panel governance: zero-trust claims, platformConfig, co-admin delega
     })
   );
   await assertSucceeds(
-    primaryAdminDb.collection("admins").doc(BOB_UID).set({
-      userId: BOB_UID,
-      email: "bob@example.com",
+    primaryAdminDb.collection("admins").doc("carol_uid").set({
+      userId: "carol_uid",
+      email: "carol@example.com",
       role: "ADMIN",
       grantedBy: ADMIN_UID,
       createdAt: now,
@@ -586,7 +586,7 @@ test("Admin Panel governance: zero-trust claims, platformConfig, co-admin delega
       email: "attacker@example.com",
     })
   );
-  await assertFails(aliceDb.collection("admins").doc(BOB_UID).delete());
+  await assertFails(aliceDb.collection("admins").doc("carol_uid").delete());
 
   // Bob still cannot read Alice's admin doc, while Alice can read her own
   await assertFails(bobDb.collection("admins").doc(ALICE_UID).get());
