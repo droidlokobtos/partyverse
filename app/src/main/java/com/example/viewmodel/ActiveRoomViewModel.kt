@@ -83,7 +83,7 @@ class ActiveRoomViewModel(
         }
     }
 
-    fun updateSeat(seatIndex: Int?, onResult: (String?) -> Unit = {}) {
+    fun updateSeat(seatIndex: Int?, onResult: (String) -> Unit = {}) {
         viewModelScope.launch {
             val result = repository.updateRoomSeat(roomId, seatIndex)
             val message = if (result.isSuccess) {
