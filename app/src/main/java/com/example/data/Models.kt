@@ -137,6 +137,8 @@ data class PartyRoom(
     val status: String = RoomStatus.OPEN.name,
     val openLobby: Boolean = true,
     val memberUids: List<String> = emptyList(),
+    /** Eight persistent voice-stage seats; blank values represent available seats. */
+    val seatUids: List<String> = emptyList(),
     val maxPlayers: Long = 8L,
     val roundNumber: Long = 1L,
     val currentDrawerId: String = "",
