@@ -278,6 +278,62 @@ test("Rooms, messages & draw strokes: multiplayer join, chat, strokes, terminal 
     })
   );
 
+  // WebRTC signaling is restricted to the two current room members.
+  const callRef = aliceDb.collection("rooms").doc("room_1")
+    .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}`);
+  const sessionId = "session_12345678901234567890";
+  await assertSucceeds(callRef.set({
+    callerId: ALICE_UID,
+    calleeId: BOB_UID,
+    sessionId,
+    offer: null,
+    answer: null,
+    createdAt: new Date(Date.now() - 900),
+    updatedAt: new Date(Date.now() - 900),
+  }));
+  await assertSucceeds(callRef.update({
+    offer: { type: "offer", sdp: "v=0\\\\r\\\\no=partyverse" },
+    updatedAt: new Date(Date.now() - 800),
+  }));
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}`).get()
+  );
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}`).update({
+        answer: { type: "answer", sdp: "v=0\\\\r\\\\no=partyverse-answer" },
+        updatedAt: new Date(Date.now() - 700),
+      })
+  );
+  await assertSucceeds(
+    callRef.collection("callerCandidates").add({
+      senderId: ALICE_UID,
+      sessionId,
+      candidate: "candidate:1 1 UDP 2122260223 192.0.2.1 54400 typ host",
+      sdpMid: "0",
+      sdpMLineIndex: 0,
+      createdAt: new Date(Date.now() - 600),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}`)
+      .collection("callerCandidates").where("senderId", "==", ALICE_UID).get()
+  );
+  await assertFails(
+    bobDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}`)
+      .collection("callerCandidates").add({
+        senderId: BOB_UID,
+        sessionId,
+        candidate: "candidate:2 1 UDP 2122260223 192.0.2.2 54401 typ host",
+        sdpMid: "0",
+        sdpMLineIndex: 0,
+        createdAt: new Date(Date.now() - 500),
+      })
+  );
+
   // Bob sends room message & reads messages with exact Kotlin filter
   await assertSucceeds(
     bobDb.collection("rooms").doc("room_1").collection("messages").doc("msg_1").set({
@@ -333,6 +389,38 @@ test("Rooms, messages & draw strokes: multiplayer join, chat, strokes, terminal 
       status: "OPEN",
       updatedAt: new Date(Date.now() - 200),
     })
+  );
+
+  // A blocked participant cannot continue using voice signaling or be invited into a new call.
+  const ADMIN_UID = "voice_admin_uid";
+  const ADMIN_EMAIL = "wesleiwilliamemprego@gmail.com";
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(adminDb.collection("blockedUsers").doc(BOB_UID).set({
+    userId: BOB_UID,
+    nickname: "BobBeats",
+    reason: "Teste de bloqueio de voz",
+    blockedBy: ADMIN_UID,
+    blockedByEmail: ADMIN_EMAIL,
+    createdAt: new Date(Date.now() - 100),
+  }));
+  await assertFails(
+    bobDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}`).get()
+  );
+  await assertFails(
+    aliceDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}__blocked`).set({
+        callerId: ALICE_UID,
+        calleeId: BOB_UID,
+        sessionId: "session_blocked_1234567890",
+        offer: null,
+        answer: null,
+        createdAt: new Date(Date.now() - 50),
+        updatedAt: new Date(Date.now() - 50),
+      })
   );
 });
 

@@ -47,6 +47,30 @@ service cloud.firestore {
       return isSignedIn() && !exists(/databases/$(database)/documents/blockedUsers/$(request.auth.uid));
     }
 
+    function isValidVoiceCall(data) {
+      return data.keys().hasAll(['callerId', 'calleeId', 'sessionId', 'offer', 'answer', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['callerId', 'calleeId', 'sessionId', 'offer', 'answer', 'createdAt', 'updatedAt']) &&
+             data.callerId is string && data.callerId.size() >= 1 && data.callerId.size() <= 128 &&
+             data.calleeId is string && data.calleeId.size() >= 1 && data.calleeId.size() <= 128 &&
+             data.callerId != data.calleeId &&
+             data.sessionId is string && data.sessionId.size() >= 16 && data.sessionId.size() <= 64 &&
+             (data.offer == null || (data.offer is map && data.offer.type == 'offer' && data.offer.sdp is string && data.offer.sdp.size() <= 20000)) &&
+             (data.answer == null || (data.answer is map && data.answer.type == 'answer' && data.answer.sdp is string && data.answer.sdp.size() <= 20000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVoiceCandidate(data) {
+      return data.keys().hasAll(['senderId', 'sessionId', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt']) &&
+             data.keys().hasOnly(['senderId', 'sessionId', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt']) &&
+             data.senderId == request.auth.uid &&
+             data.sessionId is string && data.sessionId.size() >= 16 && data.sessionId.size() <= 64 &&
+             data.candidate is string && data.candidate.size() > 0 && data.candidate.size() <= 2048 &&
+             data.sdpMid is string && data.sdpMid.size() <= 128 &&
+             data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 16 &&
+             isValidTimestamp(data.createdAt);
+    }
+
     // --- ENTITY VALIDATION BLUEPRINTS ---
 
     function isValidAvatarFields(data) {
@@ -468,6 +492,77 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(messageId) &&
                          existing().senderId == request.auth.uid;
+      }
+
+      // WebRTC offer/answer signaling. Media never passes through Firestore.
+      match /voiceCalls/{pairId} {
+        function roomData() {
+          return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+        }
+        function isCallParticipant(data) {
+          return request.auth.uid == data.callerId || request.auth.uid == data.calleeId;
+        }
+
+        allow get: if isNotBlocked() && isValidId(roomId) && isValidId(pairId) &&
+                      isCallParticipant(existing()) &&
+                      request.auth.uid in roomData().memberUids;
+        allow list: if false;
+
+        allow create: if isNotBlocked() &&
+                         isValidId(roomId) && isValidId(pairId) &&
+                         incoming().callerId == request.auth.uid &&
+                         !exists(/databases/$(database)/documents/blockedUsers/$(incoming().calleeId)) &&
+                         incoming().callerId in roomData().memberUids &&
+                         incoming().calleeId in roomData().memberUids &&
+                         incoming().offer == null && incoming().answer == null &&
+                         isValidVoiceCall(incoming());
+
+        allow update: if isNotBlocked() &&
+                         isValidId(roomId) && isValidId(pairId) &&
+                         isValidVoiceCall(incoming()) &&
+                         incoming().callerId == existing().callerId &&
+                         incoming().calleeId == existing().calleeId &&
+                         (
+                           (request.auth.uid == existing().callerId &&
+                             (
+                               (incoming().diff(existing()).affectedKeys().hasOnly(['offer', 'updatedAt']) &&
+                                 incoming().answer == existing().answer &&
+                                 incoming().sessionId == existing().sessionId) ||
+                               (incoming().diff(existing()).affectedKeys().hasOnly(['sessionId', 'offer', 'answer', 'createdAt', 'updatedAt']) &&
+                                 incoming().offer == null && incoming().answer == null)
+                             )) ||
+                           (request.auth.uid == existing().calleeId &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['answer', 'updatedAt']) &&
+                             incoming().offer == existing().offer)
+                         );
+
+        allow delete: if false;
+
+        match /callerCandidates/{candidateId} {
+          function parentCall() {
+            return get(/databases/$(database)/documents/rooms/$(roomId)/voiceCalls/$(pairId)).data;
+          }
+          allow create: if isNotBlocked() && isValidId(roomId) && isValidId(pairId) &&
+                           parentCall().callerId == request.auth.uid &&
+                           incoming().sessionId == parentCall().sessionId &&
+                           isValidVoiceCandidate(incoming());
+          allow get, list: if isNotBlocked() &&
+                              request.auth.uid == parentCall().calleeId;
+          allow update, delete: if false;
+        }
+
+        match /calleeCandidates/{candidateId} {
+          function parentCall() {
+            return get(/databases/$(database)/documents/rooms/$(roomId)/voiceCalls/$(pairId)).data;
+          }
+          allow create: if isNotBlocked() && isValidId(roomId) && isValidId(pairId) &&
+                           parentCall().calleeId == request.auth.uid &&
+                           incoming().sessionId == parentCall().sessionId &&
+                           isValidVoiceCandidate(incoming());
+          allow get, list: if isNotBlocked() &&
+                              request.auth.uid == parentCall().callerId;
+          allow update, delete: if false;
+        }
       }
 
       // Draw & Guess Strokes subcollection

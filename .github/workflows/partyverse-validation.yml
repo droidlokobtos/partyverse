@@ -2,9 +2,9 @@ name: PartyVerse validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/admin-owner-governance]
   push:
-    branches: [main]
+    branches: [main, fix/admin-owner-governance]
   workflow_dispatch:
 
 jobs:
