@@ -2,9 +2,9 @@ name: Android build
 
 on:
   pull_request:
-    branches: [main, feature/remote-config-updates]
+    branches: [main, feature/remote-config-updates, feature/voice-room-seats]
   push:
-    branches: [main, feature/voice-room-seats]
+    branches: [main, feature/voice-room-seats, feature/webrtc-voice-mesh]
   workflow_dispatch:
 
 jobs:
