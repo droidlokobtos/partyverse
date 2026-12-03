@@ -28,14 +28,17 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function isPrimaryAdmin() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'wesleiwilliamemprego@gmail.com';
+    }
+
     function isAdmin() {
       return isSignedIn() && (
-        (
-          'email_verified' in request.auth.token &&
-          'email' in request.auth.token &&
-          request.auth.token.email_verified == true &&
-          request.auth.token.email == 'wesleiwilliamemprego@gmail.com'
-        ) ||
+        isPrimaryAdmin() ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -601,7 +604,9 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
 
-      allow create, update: if isAdmin() &&
+      // Only the verified primary owner may grant, edit, or revoke admin access.
+      // Delegated admins retain moderation powers but cannot change the admin roster.
+      allow create, update: if isPrimaryAdmin() &&
                                isValidId(userId) &&
                                incoming().userId == userId &&
                                incoming().grantedBy == request.auth.uid &&
@@ -613,7 +618,7 @@ service cloud.firestore {
                                ]) &&
                                isValidAdminMember(incoming());
 
-      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+      allow delete: if isPrimaryAdmin() && isValidId(userId) && userId != request.auth.uid;
     }
 
     match /adminLogs/{logId} {
