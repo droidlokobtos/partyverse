@@ -71,6 +71,7 @@
         "status": { "type": "string", "enum": ["OPEN", "PLAYING", "FINISHED"] },
         "openLobby": { "type": "boolean", "description": "Whether signed-in players can discover and join." },
         "memberUids": { "type": "array", "description": "Bounded list of up to 8 member UIDs." },
+        "seatUids": { "type": "array", "description": "Eight stage positions; empty string means free, otherwise the member UID occupying that seat." },
         "maxPlayers": { "type": "integer", "description": "Max player slots (2-8)." },
         "roundNumber": { "type": "integer", "description": "Current game round number." },
         "currentDrawerId": { "type": "string", "description": "Current active drawer or host speaker UID." },
@@ -81,7 +82,7 @@
       },
       "required": [
         "hostId", "hostName", "title", "roomCode", "gameType", "status",
-        "openLobby", "memberUids", "maxPlayers", "roundNumber",
+        "openLobby", "memberUids", "seatUids", "maxPlayers", "roundNumber",
         "currentDrawerId", "currentPromptHint", "activeSeats", "createdAt", "updatedAt"
       ]
     },
