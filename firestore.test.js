@@ -283,6 +283,7 @@ test("Rooms, messages & draw strokes: multiplayer join, chat, strokes, terminal 
   await assertSucceeds(
     bobDb.collection("rooms").doc("room_1").update({
       seatUids: [ALICE_UID, BOB_UID, "", "", "", "", "", ""],
+      activeSeats: 2,
       updatedAt: new Date(Date.now() - 900),
     })
   );
@@ -299,6 +300,7 @@ test("Rooms, messages & draw strokes: multiplayer join, chat, strokes, terminal 
   await assertSucceeds(
     bobDb.collection("rooms").doc("room_1").update({
       seatUids: [ALICE_UID, "", "", "", "", "", "", ""],
+      activeSeats: 1,
       updatedAt: new Date(Date.now() - 700),
     })
   );
