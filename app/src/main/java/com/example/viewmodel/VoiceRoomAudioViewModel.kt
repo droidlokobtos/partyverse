@@ -46,6 +46,7 @@ class VoiceRoomAudioViewModel(
         ) { connected, active, error ->
             _state.update {
                 it.copy(
+                    isActive = if (error != null && active == 0) false else it.isActive,
                     connectedPeers = connected,
                     activePeers = active,
                     error = error
