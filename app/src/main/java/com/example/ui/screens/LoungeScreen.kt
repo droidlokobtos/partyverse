@@ -370,7 +370,7 @@ fun LivePartyRoomScreen(
                                     PartyAvatar(
                                         config = seat.avatar,
                                         size = 52.dp,
-                                        speaking = seat.isSelf && !micMuted
+                                        speaking = seat.isSelf && voiceAudioState.isActive && !voiceAudioState.isMuted
                                     )
                                 } else {
                                     Surface(
