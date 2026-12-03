@@ -93,16 +93,7 @@ service cloud.firestore {
     }
 
     function isValidRoomSeats(data) {
-      return data.seatUids is list && data.seatUids.size() == 8 &&
-             data.seatUids[0] is string && data.seatUids[0].size() <= 128 &&
-             data.seatUids[1] is string && data.seatUids[1].size() <= 128 &&
-             data.seatUids[2] is string && data.seatUids[2].size() <= 128 &&
-             data.seatUids[3] is string && data.seatUids[3].size() <= 128 &&
-             data.seatUids[4] is string && data.seatUids[4].size() <= 128 &&
-             data.seatUids[5] is string && data.seatUids[5].size() <= 128 &&
-             data.seatUids[6] is string && data.seatUids[6].size() <= 128 &&
-             data.seatUids[7] is string && data.seatUids[7].size() <= 128 &&
-             data.activeSeats == ((data.seatUids[0] != '' ? 1 : 0) + (data.seatUids[1] != '' ? 1 : 0) + (data.seatUids[2] != '' ? 1 : 0) + (data.seatUids[3] != '' ? 1 : 0) + (data.seatUids[4] != '' ? 1 : 0) + (data.seatUids[5] != '' ? 1 : 0) + (data.seatUids[6] != '' ? 1 : 0) + (data.seatUids[7] != '' ? 1 : 0));
+      return data.seatUids is list && data.seatUids.size() == 8;
     }
 
     function canChangeRoomSeats() {
@@ -343,8 +334,14 @@ service cloud.firestore {
                        isValidId(roomId) &&
                        incoming().hostId == request.auth.uid &&
                        request.auth.uid in incoming().memberUids &&
-                       incoming().seatUids.hasOnly(['', request.auth.uid]) &&
-                       incoming().seatUids.hasAny([request.auth.uid]) &&
+                       incoming().seatUids[0] == request.auth.uid &&
+                       incoming().seatUids[1] == '' &&
+                       incoming().seatUids[2] == '' &&
+                       incoming().seatUids[3] == '' &&
+                       incoming().seatUids[4] == '' &&
+                       incoming().seatUids[5] == '' &&
+                       incoming().seatUids[6] == '' &&
+                       incoming().seatUids[7] == '' &&
                        incoming().keys().hasAll([
                          'hostId', 'hostName', 'title', 'roomCode', 'gameType', 'status',
                          'openLobby', 'memberUids', 'seatUids', 'maxPlayers', 'roundNumber',
