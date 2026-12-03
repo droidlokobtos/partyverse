@@ -390,6 +390,38 @@ test("Rooms, messages & draw strokes: multiplayer join, chat, strokes, terminal 
       updatedAt: new Date(Date.now() - 200),
     })
   );
+
+  // A blocked participant cannot continue using voice signaling or be invited into a new call.
+  const ADMIN_UID = "voice_admin_uid";
+  const ADMIN_EMAIL = "wesleiwilliamemprego@gmail.com";
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(adminDb.collection("blockedUsers").doc(BOB_UID).set({
+    userId: BOB_UID,
+    nickname: "BobBeats",
+    reason: "Teste de bloqueio de voz",
+    blockedBy: ADMIN_UID,
+    blockedByEmail: ADMIN_EMAIL,
+    createdAt: new Date(Date.now() - 100),
+  }));
+  await assertFails(
+    bobDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}`).get()
+  );
+  await assertFails(
+    aliceDb.collection("rooms").doc("room_1")
+      .collection("voiceCalls").doc(`${ALICE_UID}__${BOB_UID}__blocked`).set({
+        callerId: ALICE_UID,
+        calleeId: BOB_UID,
+        sessionId: "session_blocked_1234567890",
+        offer: null,
+        answer: null,
+        createdAt: new Date(Date.now() - 50),
+        updatedAt: new Date(Date.now() - 50),
+      })
+  );
 });
 
 test("Stage presets subcollection: owner create/list/delete, cross-user & shadow rejection", async () => {
