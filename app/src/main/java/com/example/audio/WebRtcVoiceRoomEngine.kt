@@ -81,7 +81,7 @@ class WebRtcVoiceRoomEngine(
             previousSpeakerState = audioManager.isSpeakerphoneOn
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager.isSpeakerphoneOn = true
-            audioManager.isMicrophoneMute = false
+            audioManager.setMicrophoneMute(false)
             localAudioTrack?.setEnabled(!muted)
             updateParticipants(participantIds)
             publishState()
@@ -133,9 +133,11 @@ class WebRtcVoiceRoomEngine(
             .setAudioDeviceModule(audioModule)
             .createPeerConnectionFactory()
 
-        audioSource = factory?.createAudioSource(MediaConstraints())
-        localAudioTrack = factory?.createAudioTrack("partyverse-mic-$localUserId", audioSource)
-        check(factory != null && localAudioTrack != null) {
+        val createdFactory = checkNotNull(factory)
+        val createdSource = createdFactory.createAudioSource(MediaConstraints())
+        audioSource = createdSource
+        localAudioTrack = createdFactory.createAudioTrack("partyverse-mic-$localUserId", createdSource)
+        check(localAudioTrack != null) {
             "O mecanismo de áudio WebRTC não foi inicializado."
         }
     }
@@ -261,7 +263,7 @@ class WebRtcVoiceRoomEngine(
 
             if (activeSessionId == sessionId && listenerSession?.remoteDescriptionApplied == true) return@addSnapshotListener
             if (activeSessionId != sessionId) {
-                closePeer(peerId)
+                closePeer(peerId, removeCallListener = false)
                 activeSessionId = sessionId
                 val created = newPeerConnection(peerId, sessionId, false, callRef) ?: return@addSnapshotListener
                 listenerSession = created
@@ -406,8 +408,8 @@ class WebRtcVoiceRoomEngine(
             }
     }
 
-    private fun closePeer(peerId: String) {
-        pendingCallListeners.remove(peerId)?.remove()
+    private fun closePeer(peerId: String, removeCallListener: Boolean = true) {
+        if (removeCallListener) pendingCallListeners.remove(peerId)?.remove()
         sessions.remove(peerId)?.let { session ->
             session.callListener?.remove()
             session.candidateListener?.remove()
@@ -432,7 +434,7 @@ class WebRtcVoiceRoomEngine(
         factory = null
         audioModule = null
         runCatching {
-            audioManager.isMicrophoneMute = false
+            audioManager.setMicrophoneMute(false)
             audioManager.isSpeakerphoneOn = previousSpeakerState
             audioManager.mode = previousAudioMode
         }
