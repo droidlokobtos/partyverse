@@ -181,7 +181,7 @@ class WebRtcVoiceRoomEngine(
             override fun onIceCandidate(candidate: IceCandidate) {
                 sendCandidate(peerId, sessionId, isCaller, candidate)
             }
-            override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>) = Unit
+            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
             override fun onAddStream(stream: org.webrtc.MediaStream) {
                 stream.audioTracks.forEach { it.setEnabled(true) }
             }
