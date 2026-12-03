@@ -489,6 +489,7 @@ class PartyRepository(
                     status = RoomStatus.OPEN.name,
                     openLobby = true,
                     memberUids = listOf(userId),
+                    seatUids = listOf(userId, "", "", "", "", "", "", ""),
                     maxPlayers = maxPlayers.coerceIn(2, 8).toLong(),
                     roundNumber = 1L,
                     currentDrawerId = userId,
