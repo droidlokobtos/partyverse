@@ -100,7 +100,7 @@ class WebRtcVoiceRoomEngine(
             .toSet()
 
         sessions.keys.toList().filter { it !in desired }.forEach(::closePeer)
-        desired.filter { it !in sessions }.forEach(::beginPeer)
+        desired.filter { !sessions.containsKey(it) }.forEach(::beginPeer)
         publishState()
     }
 
