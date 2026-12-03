@@ -459,7 +459,6 @@ service cloud.firestore {
                          isValidVoiceCall(incoming()) &&
                          incoming().callerId == existing().callerId &&
                          incoming().calleeId == existing().calleeId &&
-                         incoming().sessionId == existing().sessionId &&
                          (
                            (request.auth.uid == existing().callerId &&
                              (
