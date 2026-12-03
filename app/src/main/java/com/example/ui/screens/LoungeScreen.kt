@@ -100,7 +100,7 @@ fun LivePartyRoomScreen(
     messages: List<RoomMessage>,
     onBack: () -> Unit,
     onSendMessage: (String, RoomMessageType) -> Unit,
-    onUpdateSeatCount: (Int) -> Unit,
+    onSelectSeat: (Int?) -> Unit,
     onShowToast: (String) -> Unit,
     onLaunchLiveDraw: () -> Unit,
     onLaunchGame: (GameType) -> Unit,
@@ -114,7 +114,6 @@ fun LivePartyRoomScreen(
     val clipboard = LocalClipboardManager.current
 
     var chatInput by remember { mutableStateOf("") }
-    var mySeatIndex by remember { mutableIntStateOf(0) }
     var micMuted by remember { mutableStateOf(false) }
     var floatingEmoji by remember { mutableStateOf<String?>(null) }
     var localBotMessages by remember { mutableStateOf<List<RoomMessage>>(emptyList()) }
@@ -148,15 +147,13 @@ fun LivePartyRoomScreen(
         messages + localBotMessages
     }
 
-    val seats = remember(mySeatIndex, profile.nickname, profile.avatarSkin, profile.avatarHair, profile.avatarAura) {
+    val seats = remember(room.seatUids, profile.userId, profile.nickname, profile.avatarSkin, profile.avatarHair, profile.avatarAura) {
         List(8) { index ->
+            val occupantId = room.seatUids.getOrNull(index).orEmpty()
             when {
-                index == mySeatIndex -> SeatOccupant(profile.nickname, profile.toAvatarConfig(), occupied = true, isSelf = true)
-                index in 1..3 -> {
-                    val bot = PartyGameContent.partyBots[(index - 1) % PartyGameContent.partyBots.size]
-                    SeatOccupant(bot.name, bot.avatar, occupied = true, isSelf = false)
-                }
-                else -> SeatOccupant("Livre", AvatarConfig(), occupied = false, isSelf = false)
+                occupantId.isBlank() -> SeatOccupant("Livre", AvatarConfig(), occupied = false, isSelf = false)
+                occupantId == profile.userId -> SeatOccupant(profile.nickname, profile.toAvatarConfig(), occupied = true, isSelf = true)
+                else -> SeatOccupant("Jogador ${occupantId.takeLast(4)}", AvatarConfig(), occupied = true, isSelf = false)
             }
         }
     }
@@ -200,7 +197,7 @@ fun LivePartyRoomScreen(
                                 onShowToast("Código #${room.roomCode} copiado!")
                             }
                         )
-                        Text("• ${room.memberUids.size} na sala", style = MaterialTheme.typography.labelSmall, color = VictoryMint)
+                        Text("• ${room.memberUids.size} na sala · ${room.seatUids.count { it.isNotBlank() }}/8 no palco", style = MaterialTheme.typography.labelSmall, color = VictoryMint)
                     }
                 }
             }
@@ -267,7 +264,7 @@ fun LivePartyRoomScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LiveBadge(text = "PALCO AO VIVO", accent = NeonMagenta)
-                        Text("Toque em um assento livre", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Toque para subir ou sair do palco", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(10.dp))
                     LazyVerticalGrid(
@@ -285,10 +282,16 @@ fun LivePartyRoomScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable {
-                                        if (!seat.occupied) {
-                                            mySeatIndex = index
-                                            PartySoundEngine.playTap()
-                                            onUpdateSeatCount(4)
+                                        when {
+                                            seat.isSelf -> {
+                                                PartySoundEngine.playTap()
+                                                onSelectSeat(null)
+                                            }
+                                            !seat.occupied -> {
+                                                PartySoundEngine.playTap()
+                                                onSelectSeat(index)
+                                            }
+                                            else -> onShowToast("Esse assento já está ocupado.")
                                         }
                                     }
                                     .padding(4.dp)

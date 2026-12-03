@@ -70,6 +70,7 @@ function validRoomPayload(hostId, createdAt) {
     status: "OPEN",
     openLobby: true,
     memberUids: [hostId],
+    seatUids: [hostId, "", "", "", "", "", "", ""],
     maxPlayers: 8,
     roundNumber: 1,
     currentDrawerId: hostId,
@@ -273,8 +274,34 @@ test("Rooms, messages & draw strokes: multiplayer join, chat, strokes, terminal 
   await assertSucceeds(
     bobDb.collection("rooms").doc("room_1").update({
       memberUids: [ALICE_UID, BOB_UID],
-      activeSeats: 2,
       updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Bob can reserve an empty seat after joining.
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("room_1").update({
+      seatUids: [ALICE_UID, BOB_UID, "", "", "", "", "", ""],
+      activeSeats: 2,
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Alice cannot take Bob's seat or duplicate her own identity.
+  await assertFails(
+    aliceDb.collection("rooms").doc("room_1").update({
+      seatUids: ["", ALICE_UID, "", "", "", "", "", ""],
+      activeSeats: 1,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Bob can release his seat.
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("room_1").update({
+      seatUids: [ALICE_UID, "", "", "", "", "", "", ""],
+      activeSeats: 1,
+      updatedAt: new Date(Date.now() - 700),
     })
   );
 

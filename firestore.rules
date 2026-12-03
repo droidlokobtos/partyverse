@@ -68,6 +68,36 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidRoomSeats(data) {
+      return data.seatUids is list && data.seatUids.size() == 8;
+    }
+
+    function canChangeRoomSeats() {
+      return request.auth.uid in existing().memberUids &&
+             ((incoming().seatUids[0] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[1] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[2] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[3] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[4] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[5] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[6] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[7] == request.auth.uid ? 1 : 0)) <= 1 &&
+             (
+               (!('seatUids' in existing()) &&
+                 incoming().seatUids.hasOnly(['', request.auth.uid]) &&
+                 incoming().seatUids.hasAny([request.auth.uid])) ||
+               ('seatUids' in existing() &&
+                 (incoming().seatUids[0] == existing().seatUids[0] || (incoming().seatUids[0] == request.auth.uid && existing().seatUids[0] == '') || (existing().seatUids[0] == request.auth.uid && incoming().seatUids[0] == '')) &&
+                 (incoming().seatUids[1] == existing().seatUids[1] || (incoming().seatUids[1] == request.auth.uid && existing().seatUids[1] == '') || (existing().seatUids[1] == request.auth.uid && incoming().seatUids[1] == '')) &&
+                 (incoming().seatUids[2] == existing().seatUids[2] || (incoming().seatUids[2] == request.auth.uid && existing().seatUids[2] == '') || (existing().seatUids[2] == request.auth.uid && incoming().seatUids[2] == '')) &&
+                 (incoming().seatUids[3] == existing().seatUids[3] || (incoming().seatUids[3] == request.auth.uid && existing().seatUids[3] == '') || (existing().seatUids[3] == request.auth.uid && incoming().seatUids[3] == '')) &&
+                 (incoming().seatUids[4] == existing().seatUids[4] || (incoming().seatUids[4] == request.auth.uid && existing().seatUids[4] == '') || (existing().seatUids[4] == request.auth.uid && incoming().seatUids[4] == '')) &&
+                 (incoming().seatUids[5] == existing().seatUids[5] || (incoming().seatUids[5] == request.auth.uid && existing().seatUids[5] == '') || (existing().seatUids[5] == request.auth.uid && incoming().seatUids[5] == '')) &&
+                 (incoming().seatUids[6] == existing().seatUids[6] || (incoming().seatUids[6] == request.auth.uid && existing().seatUids[6] == '') || (existing().seatUids[6] == request.auth.uid && incoming().seatUids[6] == '')) &&
+                 (incoming().seatUids[7] == existing().seatUids[7] || (incoming().seatUids[7] == request.auth.uid && existing().seatUids[7] == '') || (existing().seatUids[7] == request.auth.uid && incoming().seatUids[7] == '')))
+             );
+    }
+
     function isValidRoom(data) {
       return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
              data.hostName is string && data.hostName.size() >= 2 && data.hostName.size() <= 30 &&
@@ -84,6 +114,7 @@ service cloud.firestore {
              data.currentDrawerId is string && data.currentDrawerId.size() <= 128 &&
              data.currentPromptHint is string && data.currentPromptHint.size() <= 80 &&
              data.activeSeats is int && data.activeSeats >= 0 && data.activeSeats <= 8 &&
+             (!('seatUids' in data) || isValidRoomSeats(data)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -279,14 +310,22 @@ service cloud.firestore {
                        isValidId(roomId) &&
                        incoming().hostId == request.auth.uid &&
                        request.auth.uid in incoming().memberUids &&
+                       incoming().seatUids[0] == request.auth.uid &&
+                       incoming().seatUids[1] == '' &&
+                       incoming().seatUids[2] == '' &&
+                       incoming().seatUids[3] == '' &&
+                       incoming().seatUids[4] == '' &&
+                       incoming().seatUids[5] == '' &&
+                       incoming().seatUids[6] == '' &&
+                       incoming().seatUids[7] == '' &&
                        incoming().keys().hasAll([
                          'hostId', 'hostName', 'title', 'roomCode', 'gameType', 'status',
-                         'openLobby', 'memberUids', 'maxPlayers', 'roundNumber',
+                         'openLobby', 'memberUids', 'seatUids', 'maxPlayers', 'roundNumber',
                          'currentDrawerId', 'currentPromptHint', 'activeSeats', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
                          'hostId', 'hostName', 'title', 'roomCode', 'gameType', 'status',
-                         'openLobby', 'memberUids', 'maxPlayers', 'roundNumber',
+                         'openLobby', 'memberUids', 'seatUids', 'maxPlayers', 'roundNumber',
                          'currentDrawerId', 'currentPromptHint', 'activeSeats', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidRoom(incoming());
@@ -299,18 +338,23 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().roomCode == existing().roomCode &&
                        (
-                         // Action 1: Join or leave an open lobby
+                         // Join or leave an open lobby.
                          (
                            existing().openLobby == true &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'activeSeats', 'updatedAt'])
                          ) ||
-                         // Action 2: Host or active member updates game state
+                         // Host or active member updates game state.
                          (
                            (request.auth.uid == existing().hostId || request.auth.uid in existing().memberUids) &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'status', 'gameType', 'roundNumber', 'currentDrawerId',
                              'currentPromptHint', 'activeSeats', 'memberUids', 'updatedAt'
                            ])
+                         ) ||
+                         // Members may only claim or release their own seat.
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['seatUids', 'activeSeats', 'updatedAt']) &&
+                           canChangeRoomSeats()
                          )
                        );
 
