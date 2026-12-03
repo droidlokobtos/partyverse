@@ -679,6 +679,8 @@ test("Admin Panel governance: zero-trust claims, platformConfig, co-admin delega
   // Bob still cannot read Alice's admin doc, while Alice can read her own
   await assertFails(bobDb.collection("admins").doc(ALICE_UID).get());
   await assertSucceeds(aliceDb.collection("admins").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("admins").get());
+  await assertSucceeds(primaryAdminDb.collection("admins").get());
 
   // Delegated admin (Alice) can list unfiltered collections & moderate room/leaderboard/stage
   await assertSucceeds(aliceDb.collection("rooms").get());
