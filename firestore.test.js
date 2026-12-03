@@ -292,6 +292,7 @@ test("Rooms, messages & draw strokes: multiplayer join, chat, strokes, terminal 
   await assertFails(
     aliceDb.collection("rooms").doc("room_1").update({
       seatUids: ["", ALICE_UID, "", "", "", "", "", ""],
+      activeSeats: 1,
       updatedAt: new Date(Date.now() - 800),
     })
   );
