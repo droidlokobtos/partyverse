@@ -86,7 +86,7 @@ class AdminViewModel(
     }
 
     val adminMembers: StateFlow<UiState<List<AdminMember>>> = adminGatedStream {
-        repository.observeAdmins(currentUserId)
+        if (isPrimaryAdmin) repository.observeAdmins(currentUserId) else flowOf(emptyList())
     }
 
     val adminLogs: StateFlow<UiState<List<AdminAuditLog>>> = adminGatedStream {
