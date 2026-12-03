@@ -83,6 +83,19 @@ class ActiveRoomViewModel(
         }
     }
 
+    fun updateSeat(seatIndex: Int?, onResult: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = repository.updateRoomSeat(roomId, seatIndex)
+            onResult(
+                if (result.isSuccess) {
+                    if (seatIndex == null) "Você saiu do palco." else "Assento reservado!"
+                } else {
+                    result.exceptionOrNull()?.message ?: "Não foi possível atualizar seu assento."
+                }.takeIf { result.isFailure || seatIndex == null || it == "Assento reservado!" }
+            )
+        }
+    }
+
     fun updateSeats(count: Int) {
         viewModelScope.launch {
             repository.updateRoomState(roomId = roomId, activeSeats = count)
