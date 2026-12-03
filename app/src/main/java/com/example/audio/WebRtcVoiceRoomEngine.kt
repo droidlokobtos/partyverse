@@ -81,7 +81,6 @@ class WebRtcVoiceRoomEngine(
             previousSpeakerState = audioManager.isSpeakerphoneOn
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager.isSpeakerphoneOn = true
-            audioManager.setMicrophoneMute(false)
             localAudioTrack?.setEnabled(!muted)
             updateParticipants(participantIds)
             publishState()
@@ -434,7 +433,6 @@ class WebRtcVoiceRoomEngine(
         factory = null
         audioModule = null
         runCatching {
-            audioManager.setMicrophoneMute(false)
             audioManager.isSpeakerphoneOn = previousSpeakerState
             audioManager.mode = previousAudioMode
         }
