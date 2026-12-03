@@ -102,39 +102,19 @@ service cloud.firestore {
              data.seatUids[5] is string && data.seatUids[5].size() <= 128 && (data.seatUids[5] == '' || data.seatUids[5] in data.memberUids) &&
              data.seatUids[6] is string && data.seatUids[6].size() <= 128 && (data.seatUids[6] == '' || data.seatUids[6] in data.memberUids) &&
              data.seatUids[7] is string && data.seatUids[7].size() <= 128 && (data.seatUids[7] == '' || data.seatUids[7] in data.memberUids) &&
-             (data.seatUids[0] == '' || data.seatUids[1] == '' || data.seatUids[0] != data.seatUids[1]) &&
-             (data.seatUids[0] == '' || data.seatUids[2] == '' || data.seatUids[0] != data.seatUids[2]) &&
-             (data.seatUids[0] == '' || data.seatUids[3] == '' || data.seatUids[0] != data.seatUids[3]) &&
-             (data.seatUids[0] == '' || data.seatUids[4] == '' || data.seatUids[0] != data.seatUids[4]) &&
-             (data.seatUids[0] == '' || data.seatUids[5] == '' || data.seatUids[0] != data.seatUids[5]) &&
-             (data.seatUids[0] == '' || data.seatUids[6] == '' || data.seatUids[0] != data.seatUids[6]) &&
-             (data.seatUids[0] == '' || data.seatUids[7] == '' || data.seatUids[0] != data.seatUids[7]) &&
-             (data.seatUids[1] == '' || data.seatUids[2] == '' || data.seatUids[1] != data.seatUids[2]) &&
-             (data.seatUids[1] == '' || data.seatUids[3] == '' || data.seatUids[1] != data.seatUids[3]) &&
-             (data.seatUids[1] == '' || data.seatUids[4] == '' || data.seatUids[1] != data.seatUids[4]) &&
-             (data.seatUids[1] == '' || data.seatUids[5] == '' || data.seatUids[1] != data.seatUids[5]) &&
-             (data.seatUids[1] == '' || data.seatUids[6] == '' || data.seatUids[1] != data.seatUids[6]) &&
-             (data.seatUids[1] == '' || data.seatUids[7] == '' || data.seatUids[1] != data.seatUids[7]) &&
-             (data.seatUids[2] == '' || data.seatUids[3] == '' || data.seatUids[2] != data.seatUids[3]) &&
-             (data.seatUids[2] == '' || data.seatUids[4] == '' || data.seatUids[2] != data.seatUids[4]) &&
-             (data.seatUids[2] == '' || data.seatUids[5] == '' || data.seatUids[2] != data.seatUids[5]) &&
-             (data.seatUids[2] == '' || data.seatUids[6] == '' || data.seatUids[2] != data.seatUids[6]) &&
-             (data.seatUids[2] == '' || data.seatUids[7] == '' || data.seatUids[2] != data.seatUids[7]) &&
-             (data.seatUids[3] == '' || data.seatUids[4] == '' || data.seatUids[3] != data.seatUids[4]) &&
-             (data.seatUids[3] == '' || data.seatUids[5] == '' || data.seatUids[3] != data.seatUids[5]) &&
-             (data.seatUids[3] == '' || data.seatUids[6] == '' || data.seatUids[3] != data.seatUids[6]) &&
-             (data.seatUids[3] == '' || data.seatUids[7] == '' || data.seatUids[3] != data.seatUids[7]) &&
-             (data.seatUids[4] == '' || data.seatUids[5] == '' || data.seatUids[4] != data.seatUids[5]) &&
-             (data.seatUids[4] == '' || data.seatUids[6] == '' || data.seatUids[4] != data.seatUids[6]) &&
-             (data.seatUids[4] == '' || data.seatUids[7] == '' || data.seatUids[4] != data.seatUids[7]) &&
-             (data.seatUids[5] == '' || data.seatUids[6] == '' || data.seatUids[5] != data.seatUids[6]) &&
-             (data.seatUids[5] == '' || data.seatUids[7] == '' || data.seatUids[5] != data.seatUids[7]) &&
-             (data.seatUids[6] == '' || data.seatUids[7] == '' || data.seatUids[6] != data.seatUids[7]) &&
              data.activeSeats == ((data.seatUids[0] != '' ? 1 : 0) + (data.seatUids[1] != '' ? 1 : 0) + (data.seatUids[2] != '' ? 1 : 0) + (data.seatUids[3] != '' ? 1 : 0) + (data.seatUids[4] != '' ? 1 : 0) + (data.seatUids[5] != '' ? 1 : 0) + (data.seatUids[6] != '' ? 1 : 0) + (data.seatUids[7] != '' ? 1 : 0));
     }
 
     function canChangeRoomSeats() {
       return request.auth.uid in existing().memberUids &&
+             ((incoming().seatUids[0] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[1] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[2] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[3] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[4] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[5] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[6] == request.auth.uid ? 1 : 0) +
+              (incoming().seatUids[7] == request.auth.uid ? 1 : 0)) <= 1 &&
              (
                (!('seatUids' in existing()) &&
                  incoming().seatUids.hasOnly(['', request.auth.uid]) &&
@@ -363,6 +343,8 @@ service cloud.firestore {
                        isValidId(roomId) &&
                        incoming().hostId == request.auth.uid &&
                        request.auth.uid in incoming().memberUids &&
+                       incoming().seatUids.hasOnly(['', request.auth.uid]) &&
+                       incoming().seatUids.hasAny([request.auth.uid]) &&
                        incoming().keys().hasAll([
                          'hostId', 'hostName', 'title', 'roomCode', 'gameType', 'status',
                          'openLobby', 'memberUids', 'seatUids', 'maxPlayers', 'roundNumber',
