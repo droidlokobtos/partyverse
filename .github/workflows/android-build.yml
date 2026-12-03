@@ -2,7 +2,7 @@ name: Android build
 
 on:
   pull_request:
-    branches: [main, feature/remote-config-updates, feature/voice-room-seats, integration/ai-studio-admin-settings]
+    branches: [main, feature/remote-config-updates, feature/voice-room-seats, feature/webrtc-voice-mesh, integration/ai-studio-admin-settings]
   push:
     branches: [main, feature/voice-room-seats, feature/webrtc-voice-mesh, integration/ai-studio-admin-settings]
   workflow_dispatch:
