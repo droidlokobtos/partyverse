@@ -40,6 +40,49 @@ jobs:
       - name: Run Firestore Emulator security tests
         run: npm run test:firestore
 
+      - name: Prepare CI-only Firebase resources and debug signing key
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "123456789012",
+              "project_id": "partyverse-ci",
+              "storage_bucket": "partyverse-ci.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:123456789012:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.partyverse.xkpqmv"
+                  }
+                },
+                "oauth_client": [
+                  {
+                    "client_id": "123456789012-ci-placeholder.apps.googleusercontent.com",
+                    "client_type": 3
+                  }
+                ],
+                "api_key": [
+                  {
+                    "current_key": "ci-only-placeholder-key"
+                  }
+                ]
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+          fi
+
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+
       - name: Build debug APK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
