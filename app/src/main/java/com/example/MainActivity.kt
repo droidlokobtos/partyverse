@@ -229,6 +229,7 @@ private fun PartyAppShell(
     val chestBanner by mainViewModel.lastChestBanner.collectAsStateWithLifecycle()
 
     val isAdmin by adminViewModel.isAdmin.collectAsStateWithLifecycle()
+    val isPrimaryAdmin = adminViewModel.isPrimaryAdmin
     val adminEconomyConfig by adminViewModel.economyConfig.collectAsStateWithLifecycle()
     val adminGiftsState by adminViewModel.adminGifts.collectAsStateWithLifecycle()
     val adminRoomsState by adminViewModel.adminRooms.collectAsStateWithLifecycle()
@@ -541,6 +542,7 @@ private fun PartyAppShell(
                             is ActiveOverlay.AdminPanel -> {
                                 AdminPanelScreen(
                                     isAdmin = isAdmin,
+                                    isPrimaryAdmin = isPrimaryAdmin,
                                     currentUserId = currentUserId,
                                     actorEmail = userEmail,
                                     platformConfig = platformConfig,
