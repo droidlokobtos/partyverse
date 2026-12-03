@@ -539,7 +539,6 @@ class PartyRepository(
             db.collection("rooms").document(room.id).update(
                 mapOf(
                     "memberUids" to updatedMembers,
-                    "activeSeats" to updatedMembers.size.coerceIn(1, 8).toLong(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
