@@ -231,6 +231,7 @@ private fun PartyAppShell(
     val isAdmin by adminViewModel.isAdmin.collectAsStateWithLifecycle()
     val adminEconomyConfig by adminViewModel.economyConfig.collectAsStateWithLifecycle()
     val adminGiftsState by adminViewModel.adminGifts.collectAsStateWithLifecycle()
+    val adminCoinTransactionsState by adminViewModel.coinTransactions.collectAsStateWithLifecycle()
     val adminRoomsState by adminViewModel.adminRooms.collectAsStateWithLifecycle()
     val adminUsersState by adminViewModel.adminUsers.collectAsStateWithLifecycle()
     val adminUserRows by adminViewModel.adminUserRows.collectAsStateWithLifecycle()
@@ -550,6 +551,7 @@ private fun PartyAppShell(
                                     roomsState = adminRoomsState,
                                     stagesState = adminStagesState,
                                     giftsState = adminGiftsState,
+                                    coinTransactionsState = adminCoinTransactionsState,
                                     adminMembersState = adminMembersState,
                                     adminLogsState = adminLogsState,
                                     busyAction = adminBusy,

@@ -134,6 +134,19 @@ class PartyRepository(
             )
             db.collection("leaderboard").document(userId).set(lbPayload).await()
 
+            if (resolvedStarterCoins > 0L) {
+                recordCoinTransaction(
+                    targetUserId = userId,
+                    userNickname = cleanName,
+                    type = CoinTransactionType.STARTER_BONUS,
+                    amountDelta = resolvedStarterCoins,
+                    balanceAfter = resolvedStarterCoins,
+                    description = "Bônus inicial de boas-vindas",
+                    referenceId = "starter",
+                    actorId = userId
+                )
+            }
+
             val created = UserProfile(
                 id = userId,
                 userId = userId,
@@ -315,6 +328,19 @@ class PartyRepository(
             )
             db.collection("leaderboard").document(userId).update(lbUpdates).await()
 
+            if (coinsEarned > 0L) {
+                recordCoinTransaction(
+                    targetUserId = userId,
+                    userNickname = currentProfile.nickname,
+                    type = CoinTransactionType.MATCH_REWARD,
+                    amountDelta = coinsEarned,
+                    balanceAfter = newCoins,
+                    description = "Partida de ${validGameType.label}",
+                    referenceId = validGameType.name,
+                    actorId = userId
+                )
+            }
+
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -383,6 +409,17 @@ class PartyRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("leaderboard").document(userId).update(lbUpdates).await()
+
+            recordCoinTransaction(
+                targetUserId = userId,
+                userNickname = currentProfile.nickname,
+                type = CoinTransactionType.CHEST_SPEND,
+                amountDelta = -chestCost,
+                balanceAfter = newCoins,
+                description = "Abertura do Baú Neon (+$xpGained XP)",
+                referenceId = "neon_chest",
+                actorId = userId
+            )
 
             Result.success(
                 PartyChestReward(
@@ -1560,6 +1597,17 @@ class PartyRepository(
             ).await()
             val signPrefix = if (delta > 0L) "+$delta" else "$delta"
             val cleanReason = reason.trim().ifBlank { "Ajuste administrativo" }.take(80)
+            val txType = if (delta > 0L) CoinTransactionType.ADMIN_GRANT else CoinTransactionType.ADMIN_DEDUCT
+            recordCoinTransaction(
+                targetUserId = cleanUid,
+                userNickname = sanitizeNickname(nickname),
+                type = txType,
+                amountDelta = delta,
+                balanceAfter = updatedCoins,
+                description = cleanReason,
+                referenceId = "admin_adjust",
+                actorId = actorId
+            )
             appendAdminLog(
                 actorId = actorId,
                 actorEmail = actorEmail,
@@ -1574,6 +1622,23 @@ class PartyRepository(
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
+    }
+
+    fun observeAdminCoinTransactions(userId: String): Flow<List<CoinTransaction>> = flow {
+        val path = "coinTransactions"
+        emitAll(
+            db.collection("coinTransactions")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CoinTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        .take(60)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
     }
 
     fun observeActiveGifts(userId: String): Flow<List<VirtualGift>> = flow {
@@ -1857,6 +1922,17 @@ class PartyRepository(
             )
             eventRef.set(payload).await()
 
+            recordCoinTransaction(
+                targetUserId = userId,
+                userNickname = cleanSender,
+                type = CoinTransactionType.GIFT_SEND,
+                amountDelta = -cost,
+                balanceAfter = newCoins,
+                description = "Presente ${gift.emoji.trim().ifBlank { "🎁" }} ${gift.name.trim().take(24)} p/ $cleanRecipient",
+                referenceId = cleanGiftId,
+                actorId = userId
+            )
+
             runCatching {
                 sendRoomMessage(
                     roomId = roomId,
@@ -1910,6 +1986,34 @@ class PartyRepository(
         )
         runCatching {
             db.collection("adminLogs").document().set(logPayload).await()
+        }
+    }
+
+    private suspend fun recordCoinTransaction(
+        targetUserId: String,
+        userNickname: String,
+        type: CoinTransactionType,
+        amountDelta: Long,
+        balanceAfter: Long,
+        description: String,
+        referenceId: String,
+        actorId: String
+    ) {
+        val safeDelta = amountDelta.coerceIn(-1_000_000L, 1_000_000L)
+        if (safeDelta == 0L) return
+        val payload = mapOf(
+            "userId" to targetUserId.trim().take(128),
+            "userNickname" to sanitizeNickname(userNickname),
+            "type" to type.name,
+            "amountDelta" to safeDelta,
+            "balanceAfter" to balanceAfter.coerceIn(0L, 10_000_000L),
+            "description" to description.trim().ifBlank { type.label }.take(160),
+            "referenceId" to referenceId.trim().take(128),
+            "actorId" to actorId.trim().take(128),
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        runCatching {
+            db.collection("coinTransactions").document().set(payload).await()
         }
     }
 

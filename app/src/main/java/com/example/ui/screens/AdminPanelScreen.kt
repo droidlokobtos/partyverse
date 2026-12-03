@@ -89,6 +89,7 @@ import com.example.R
 import com.example.data.AdminAuditLog
 import com.example.data.AdminMember
 import com.example.data.AdminUserRow
+import com.example.data.CoinTransaction
 import com.example.data.CommunityStage
 import com.example.data.EconomyConfig
 import com.example.data.GameType
@@ -130,6 +131,7 @@ fun AdminPanelScreen(
     roomsState: UiState<List<PartyRoom>>,
     stagesState: UiState<List<CommunityStage>>,
     giftsState: UiState<List<VirtualGift>>,
+    coinTransactionsState: UiState<List<CoinTransaction>>,
     adminMembersState: UiState<List<AdminMember>>,
     adminLogsState: UiState<List<AdminAuditLog>>,
     busyAction: Boolean,
@@ -335,6 +337,7 @@ fun AdminPanelScreen(
                 1 -> AdminEconomyTab(
                     economyConfig = economyConfig,
                     userRows = userRows,
+                    coinTransactionsState = coinTransactionsState,
                     preselectedUserId = preselectedEconomyUserId,
                     busyAction = busyAction,
                     onSaveEconomyConfig = onSaveEconomyConfig,

@@ -7,6 +7,7 @@ import com.example.data.AdminAuditLog
 import com.example.data.AdminMember
 import com.example.data.AdminUserRow
 import com.example.data.BlockedUser
+import com.example.data.CoinTransaction
 import com.example.data.CommunityStage
 import com.example.data.EconomyConfig
 import com.example.data.GameType
@@ -63,6 +64,10 @@ class AdminViewModel(
 
     val adminGifts: StateFlow<UiState<List<VirtualGift>>> = adminGatedStream {
         repository.observeAdminGifts(currentUserId)
+    }
+
+    val coinTransactions: StateFlow<UiState<List<CoinTransaction>>> = adminGatedStream {
+        repository.observeAdminCoinTransactions(currentUserId)
     }
 
     val adminRooms: StateFlow<UiState<List<PartyRoom>>> = adminGatedStream {

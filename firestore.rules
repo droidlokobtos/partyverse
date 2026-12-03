@@ -248,6 +248,19 @@ service cloud.firestore {
              isValidTimestamp(data.createdAt);
     }
 
+    function isValidCoinTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userNickname is string && data.userNickname.size() >= 1 && data.userNickname.size() <= 30 &&
+             data.type in ['STARTER_BONUS', 'MATCH_REWARD', 'CHEST_SPEND', 'GIFT_SEND', 'ADMIN_GRANT', 'ADMIN_DEDUCT'] &&
+             data.amountDelta is int && data.amountDelta != 0 &&
+             data.amountDelta >= -1000000 && data.amountDelta <= 1000000 &&
+             data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 10000000 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 160 &&
+             data.referenceId is string && data.referenceId.size() <= 128 &&
+             data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
     // --- 1. PRIVATE USER PROFILES & MATCH HISTORY ---
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
@@ -705,6 +718,36 @@ service cloud.firestore {
                        ]);
 
       allow delete: if isAdmin() && isValidId(giftId);
+    }
+
+    match /coinTransactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(txId) &&
+                       incoming().actorId == request.auth.uid &&
+                       (
+                         (
+                           incoming().userId == request.auth.uid &&
+                           incoming().type in ['STARTER_BONUS', 'MATCH_REWARD', 'CHEST_SPEND', 'GIFT_SEND']
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().type in ['ADMIN_GRANT', 'ADMIN_DEDUCT']
+                         )
+                       ) &&
+                       incoming().keys().hasAll([
+                         'userId', 'userNickname', 'type', 'amountDelta', 'balanceAfter',
+                         'description', 'referenceId', 'actorId', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userNickname', 'type', 'amountDelta', 'balanceAfter',
+                         'description', 'referenceId', 'actorId', 'createdAt'
+                       ]) &&
+                       isValidCoinTransaction(incoming());
+
+      allow update, delete: if false;
     }
   }
 }

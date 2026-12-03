@@ -268,6 +268,26 @@
         "updatedBy", "updatedAt"
       ]
     },
+    "CoinTransaction": {
+      "title": "CoinTransaction",
+      "description": "Immutable ledger entry recording every Party Coin credit or debit across gameplay, gifts, and admin adjustments.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user Firebase Auth UID whose balance changed." },
+        "userNickname": { "type": "string", "description": "User nickname snapshot (1-30 chars)." },
+        "type": { "type": "string", "enum": ["STARTER_BONUS", "MATCH_REWARD", "CHEST_SPEND", "GIFT_SEND", "ADMIN_GRANT", "ADMIN_DEDUCT"] },
+        "amountDelta": { "type": "integer", "description": "Signed non-zero coin delta (-1000000 to 1000000)." },
+        "balanceAfter": { "type": "integer", "description": "Resulting Party Coins balance after transaction (0-10000000)." },
+        "description": { "type": "string", "description": "Human-readable transaction summary (1-160 chars)." },
+        "referenceId": { "type": "string", "description": "Optional related gift, room, or match ID (0-128 chars)." },
+        "actorId": { "type": "string", "description": "UID of the user or admin that triggered the transaction." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "userNickname", "type", "amountDelta", "balanceAfter",
+        "description", "referenceId", "actorId", "createdAt"
+      ]
+    },
     "VirtualGift": {
       "title": "VirtualGift",
       "description": "Catalog item representing a virtual gift and animated celebration effect.",
@@ -360,6 +380,10 @@
     "/economyConfig/{configId}": {
       "schema": { "$ref": "#/entities/EconomyConfig" },
       "description": "Global coin economy configuration managed by verified admins."
+    },
+    "/coinTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/CoinTransaction" },
+      "description": "Immutable Party Coin transaction ledger readable by owner and verified admins."
     },
     "/gifts/{giftId}": {
       "schema": { "$ref": "#/entities/VirtualGift" },

@@ -315,4 +315,32 @@ class ExampleRobolectricTest {
             com.example.data.GiftEffectType.fromRaw("NON_EXISTENT")
         )
     }
+
+    @Test
+    fun `coin transaction model parses credit and debit types safely`() {
+        val rewardTx = com.example.data.CoinTransaction(
+            id = "tx1",
+            userId = "u1",
+            userNickname = "AliceNeon",
+            type = com.example.data.CoinTransactionType.MATCH_REWARD.name,
+            amountDelta = 80L,
+            balanceAfter = 380L,
+            description = "Vitória no Duelo Relâmpago"
+        )
+        assertEquals(com.example.data.CoinTransactionType.MATCH_REWARD, rewardTx.parsedType)
+        assertTrue(rewardTx.parsedType.isCredit)
+
+        val giftTx = com.example.data.CoinTransaction(
+            id = "tx2",
+            userId = "u1",
+            type = com.example.data.CoinTransactionType.GIFT_SEND.name,
+            amountDelta = -120L,
+            balanceAfter = 260L
+        )
+        assertEquals(com.example.data.CoinTransactionType.GIFT_SEND, giftTx.parsedType)
+        assertFalse(giftTx.parsedType.isCredit)
+
+        val fallbackTx = com.example.data.CoinTransaction(type = "UNKNOWN_TYPE")
+        assertEquals(com.example.data.CoinTransactionType.MATCH_REWARD, fallbackTx.parsedType)
+    }
 }

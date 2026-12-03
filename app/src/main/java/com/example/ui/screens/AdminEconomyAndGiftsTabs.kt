@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AdminUserRow
+import com.example.data.CoinTransaction
 import com.example.data.EconomyConfig
 import com.example.data.GiftEffectType
 import com.example.data.GiftEvent
@@ -90,6 +91,7 @@ import com.example.ui.theme.VictoryMint
 internal fun AdminEconomyTab(
     economyConfig: EconomyConfig,
     userRows: List<AdminUserRow>,
+    coinTransactionsState: UiState<List<CoinTransaction>>,
     preselectedUserId: String?,
     busyAction: Boolean,
     onSaveEconomyConfig: (
@@ -409,6 +411,115 @@ internal fun AdminEconomyTab(
                                 ) {
                                     Text("Aplicar")
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Coin Transactions Ledger Section
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Últimas Transações de Moedas",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
+                )
+                val txCount = (coinTransactionsState as? UiState.Success)?.data?.size ?: 0
+                LiveBadge(text = "$txCount", accent = ArcadeGold)
+            }
+        }
+
+        when (coinTransactionsState) {
+            is UiState.Loading -> item {
+                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = ArcadeGold)
+                }
+            }
+            is UiState.Error -> item {
+                GlassCard(borderColor = AlertCoral.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
+                    Text(coinTransactionsState.message, color = AlertCoral, modifier = Modifier.padding(16.dp))
+                }
+            }
+            is UiState.Success -> {
+                val txs = coinTransactionsState.data
+                if (txs.isEmpty()) {
+                    item {
+                        GlassCard(borderColor = ArcadeGold.copy(alpha = 0.35f), modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Nenhuma transação de moedas registrada ainda.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(txs, key = { it.id }) { tx ->
+                        val isCredit = tx.amountDelta > 0L
+                        val accent = if (isCredit) VictoryMint else AlertCoral
+                        val deltaText = if (isCredit) "+${tx.amountDelta}" else "${tx.amountDelta}"
+                        val dateText = remember(tx.createdAt) {
+                            tx.createdAt?.toDate()?.let { date ->
+                                java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("pt", "BR")).format(date)
+                            } ?: "Agora"
+                        }
+                        GlassCard(
+                            borderColor = accent.copy(alpha = 0.35f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_coin_tx_${tx.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        LiveBadge(text = tx.parsedType.label, accent = accent)
+                                        Text(
+                                            text = tx.userNickname.ifBlank { tx.userId.take(8) },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = tx.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Saldo final: ${tx.balanceAfter} 🪙 • $dateText",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NeonCyan
+                                    )
+                                }
+                                Text(
+                                    text = "$deltaText 🪙",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = accent,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

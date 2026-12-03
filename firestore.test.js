@@ -827,6 +827,94 @@ test("Admin Coin Economy, Gift Catalog & Room Gift Effects: zero-trust rules and
   );
 });
 
+test("CoinTransaction ledger: user gameplay entries, admin adjustments, cross-user denial, and immutability", async () => {
+  const ADMIN_UID = "admin_primary_uid";
+  const ADMIN_EMAIL = "wesleiwilliamemprego@gmail.com";
+  const now = new Date(Date.now() - 2000);
 
+  const primaryAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true })
+    .firestore();
 
+  // Alice records her own match reward & gift send
+  await assertSucceeds(
+    aliceDb.collection("coinTransactions").doc("tx_match_1").set({
+      userId: ALICE_UID,
+      userNickname: "AliceNeon",
+      type: "MATCH_REWARD",
+      amountDelta: 75,
+      balanceAfter: 375,
+      description: "Partida de Desenhe & Adivinhe",
+      referenceId: "DRAW_GUESS",
+      actorId: ALICE_UID,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("coinTransactions").doc("tx_gift_1").set({
+      userId: ALICE_UID,
+      userNickname: "AliceNeon",
+      type: "GIFT_SEND",
+      amountDelta: -120,
+      balanceAfter: 255,
+      description: "Presente 🚀 Foguete Ciber",
+      referenceId: "g_rocket",
+      actorId: ALICE_UID,
+      createdAt: now,
+    })
+  );
 
+  // Regular user cannot forge ADMIN_GRANT for themselves or list unfiltered ledger
+  await assertFails(
+    bobDb.collection("coinTransactions").doc("tx_forged").set({
+      userId: BOB_UID,
+      userNickname: "BobBeats",
+      type: "ADMIN_GRANT",
+      amountDelta: 99999,
+      balanceAfter: 99999,
+      description: "Hack",
+      referenceId: "",
+      actorId: BOB_UID,
+      createdAt: now,
+    })
+  );
+  await assertFails(bobDb.collection("coinTransactions").get());
+  await assertFails(bobDb.collection("coinTransactions").doc("tx_match_1").get());
+
+  // Alice can query her own transactions via scoped filter
+  await assertSucceeds(
+    aliceDb.collection("coinTransactions").where("userId", "==", ALICE_UID).get()
+  );
+
+  // Verified admin records ADMIN_GRANT and ADMIN_DEDUCT and reads full global ledger
+  await assertSucceeds(
+    primaryAdminDb.collection("coinTransactions").doc("tx_admin_grant").set({
+      userId: ALICE_UID,
+      userNickname: "AliceNeon",
+      type: "ADMIN_GRANT",
+      amountDelta: 500,
+      balanceAfter: 755,
+      description: "Bônus torneio oficial",
+      referenceId: "",
+      actorId: ADMIN_UID,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(primaryAdminDb.collection("coinTransactions").get());
+
+  // Ledger entries are strictly immutable
+  await assertFails(
+    primaryAdminDb.collection("coinTransactions").doc("tx_admin_grant").update({
+      amountDelta: 9000,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("coinTransactions").doc("tx_match_1").delete()
+  );
+});
