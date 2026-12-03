@@ -602,7 +602,7 @@ service cloud.firestore {
 
     match /admins/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if isAdmin();
+      allow list: if isPrimaryAdmin();
 
       // Only the verified primary owner may grant, edit, or revoke admin access.
       // Delegated admins retain moderation powers but cannot change the admin roster.
