@@ -116,14 +116,14 @@ service cloud.firestore {
                  incoming().seatUids.hasOnly(['', request.auth.uid]) &&
                  incoming().seatUids.hasAny([request.auth.uid])) ||
                ('seatUids' in existing() &&
-                 (incoming().seatUids[0] == existing().seatUids[0] || incoming().seatUids[0] == request.auth.uid || existing().seatUids[0] == request.auth.uid) &&
-                 (incoming().seatUids[1] == existing().seatUids[1] || incoming().seatUids[1] == request.auth.uid || existing().seatUids[1] == request.auth.uid) &&
-                 (incoming().seatUids[2] == existing().seatUids[2] || incoming().seatUids[2] == request.auth.uid || existing().seatUids[2] == request.auth.uid) &&
-                 (incoming().seatUids[3] == existing().seatUids[3] || incoming().seatUids[3] == request.auth.uid || existing().seatUids[3] == request.auth.uid) &&
-                 (incoming().seatUids[4] == existing().seatUids[4] || incoming().seatUids[4] == request.auth.uid || existing().seatUids[4] == request.auth.uid) &&
-                 (incoming().seatUids[5] == existing().seatUids[5] || incoming().seatUids[5] == request.auth.uid || existing().seatUids[5] == request.auth.uid) &&
-                 (incoming().seatUids[6] == existing().seatUids[6] || incoming().seatUids[6] == request.auth.uid || existing().seatUids[6] == request.auth.uid) &&
-                 (incoming().seatUids[7] == existing().seatUids[7] || incoming().seatUids[7] == request.auth.uid || existing().seatUids[7] == request.auth.uid))
+                 (incoming().seatUids[0] == existing().seatUids[0] || (incoming().seatUids[0] == request.auth.uid && existing().seatUids[0] == '') || (existing().seatUids[0] == request.auth.uid && incoming().seatUids[0] == '')) &&
+                 (incoming().seatUids[1] == existing().seatUids[1] || (incoming().seatUids[1] == request.auth.uid && existing().seatUids[1] == '') || (existing().seatUids[1] == request.auth.uid && incoming().seatUids[1] == '')) &&
+                 (incoming().seatUids[2] == existing().seatUids[2] || (incoming().seatUids[2] == request.auth.uid && existing().seatUids[2] == '') || (existing().seatUids[2] == request.auth.uid && incoming().seatUids[2] == '')) &&
+                 (incoming().seatUids[3] == existing().seatUids[3] || (incoming().seatUids[3] == request.auth.uid && existing().seatUids[3] == '') || (existing().seatUids[3] == request.auth.uid && incoming().seatUids[3] == '')) &&
+                 (incoming().seatUids[4] == existing().seatUids[4] || (incoming().seatUids[4] == request.auth.uid && existing().seatUids[4] == '') || (existing().seatUids[4] == request.auth.uid && incoming().seatUids[4] == '')) &&
+                 (incoming().seatUids[5] == existing().seatUids[5] || (incoming().seatUids[5] == request.auth.uid && existing().seatUids[5] == '') || (existing().seatUids[5] == request.auth.uid && incoming().seatUids[5] == '')) &&
+                 (incoming().seatUids[6] == existing().seatUids[6] || (incoming().seatUids[6] == request.auth.uid && existing().seatUids[6] == '') || (existing().seatUids[6] == request.auth.uid && incoming().seatUids[6] == '')) &&
+                 (incoming().seatUids[7] == existing().seatUids[7] || (incoming().seatUids[7] == request.auth.uid && existing().seatUids[7] == '') || (existing().seatUids[7] == request.auth.uid && incoming().seatUids[7] == '')))
              );
     }
 
