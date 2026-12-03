@@ -44,7 +44,7 @@ class AdminViewModel(
     val isEmailVerified: Boolean
 ) : ViewModel() {
 
-    private val isPrimaryAdmin: Boolean = isPrimaryAdminEmail(userEmail, isEmailVerified)
+    val isPrimaryAdmin: Boolean = isPrimaryAdminEmail(userEmail, isEmailVerified)
 
     private val hasDelegatedAdminDoc: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
@@ -274,7 +274,7 @@ class AdminViewModel(
     }
 
     fun grantCoAdmin(targetUid: String, targetEmail: String) {
-        if (!isAdmin.value) return
+        if (!isPrimaryAdmin || !isAdmin.value) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.grantAdmin(targetUid, targetEmail, actorEmailOrId())
@@ -287,7 +287,7 @@ class AdminViewModel(
     }
 
     fun revokeCoAdmin(member: AdminMember) {
-        if (!isAdmin.value) return
+        if (!isPrimaryAdmin || !isAdmin.value) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.revokeAdmin(member.userId, member.email, actorEmailOrId())
