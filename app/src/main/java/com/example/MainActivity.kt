@@ -79,6 +79,7 @@ import com.example.ui.screens.RankingScreen
 import com.example.ui.screens.RoomsDirectoryScreen
 import com.example.ui.screens.SpaceWerewolfScreen
 import com.example.ui.screens.SpeedQuizScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.Stage3DScreen
 import com.example.ui.screens.VoiceLiveScreen
 import com.example.ui.screens.WhoSpyScreen
@@ -127,6 +128,7 @@ private data class NavTab(
 
 private sealed interface ActiveOverlay {
     data object None : ActiveOverlay
+    data object Settings : ActiveOverlay
     data object VoiceLive : ActiveOverlay
     data class Stage3D(val initialMode: StageSceneMode = StageSceneMode.AVATAR_3D) : ActiveOverlay
     data class LiveRoom(val roomId: String) : ActiveOverlay
@@ -213,6 +215,7 @@ private fun PartyAppShell(
     )
 
     val profileState by mainViewModel.userProfile.collectAsStateWithLifecycle()
+    val settings by mainViewModel.settings.collectAsStateWithLifecycle()
     val roomsState by mainViewModel.openRooms.collectAsStateWithLifecycle()
     val leaderboardState by mainViewModel.leaderboard.collectAsStateWithLifecycle()
     val historyState by mainViewModel.matchHistory.collectAsStateWithLifecycle()
@@ -399,9 +402,24 @@ private fun PartyAppShell(
                                         },
                                         onSignOut = {
                                             signOutUser(credentialManager, scope)
-                                        }
+                                        },
+                                        onOpenSettings = { activeOverlay = ActiveOverlay.Settings }
                                     )
                                 }
+                            }
+
+                            is ActiveOverlay.Settings -> {
+                                SettingsScreen(
+                                    settings = settings,
+                                    onToggleSound = { mainViewModel.updateSoundEnabled(it) },
+                                    onToggleHaptics = { mainViewModel.updateHapticsEnabled(it) },
+                                    onToggleMuteMicOnJoin = { mainViewModel.updateMuteMicOnJoin(it) },
+                                    onToggleRoomAlerts = { mainViewModel.updateRoomAlerts(it) },
+                                    onToggleStage3dAutoRotate = { mainViewModel.updateStage3dAutoRotate(it) },
+                                    onTogglePublicLeaderboard = { mainViewModel.updatePublicLeaderboard(it) },
+                                    onResetDefaults = { mainViewModel.resetSettings() },
+                                    onBack = { activeOverlay = ActiveOverlay.None }
+                                )
                             }
 
                             is ActiveOverlay.VoiceLive -> {
