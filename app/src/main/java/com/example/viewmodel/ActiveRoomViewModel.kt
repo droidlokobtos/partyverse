@@ -95,12 +95,6 @@ class ActiveRoomViewModel(
         }
     }
 
-    fun updateSeats(count: Int) {
-        viewModelScope.launch {
-            repository.updateRoomState(roomId = roomId, activeSeats = count)
-        }
-    }
-
     private fun unwrapFirestoreError(error: Throwable): Throwable {
         val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
