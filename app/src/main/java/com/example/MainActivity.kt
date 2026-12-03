@@ -596,7 +596,9 @@ private fun LiveRoomHostContainer(
             onSendMessage = { text, type ->
                 roomViewModel.sendChat(profile.nickname, text, type)
             },
-            onUpdateSeatCount = { seats -> roomViewModel.updateSeats(seats) },
+            onSelectSeat = { seatIndex ->
+                roomViewModel.updateSeat(seatIndex) { message -> onShowToast(message) }
+            },
             onShowToast = onShowToast,
             onLaunchLiveDraw = {
                 roomViewModel.switchGame(GameType.DRAW_GUESS, "Desenho ao vivo iniciado!")
