@@ -64,6 +64,7 @@ import com.example.config.PartyVerseRemoteConfig
 import com.example.auth.signOutUser
 import com.example.data.GameType
 import com.example.data.PartyRepository
+import com.example.data.PartyPreferencesRepository
 import com.example.data.RoomMessageType
 import com.example.data.StageSceneMode
 import com.example.data.UiState
@@ -201,7 +202,12 @@ private fun PartyAppShell(
                 val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
-                PartyMainViewModel(PartyRepository(db), currentUserId, defaultDisplayName)
+                PartyMainViewModel(
+                    repository = PartyRepository(db),
+                    currentUserId = currentUserId,
+                    defaultDisplayName = defaultDisplayName,
+                    preferences = PartyPreferencesRepository(app)
+                )
             }
         }
     )
