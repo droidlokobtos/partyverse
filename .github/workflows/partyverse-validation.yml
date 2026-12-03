@@ -58,7 +58,12 @@ jobs:
                     "package_name": "com.aistudio.partyverse.xkpqmv"
                   }
                 },
-                "oauth_client": [],
+                "oauth_client": [
+                  {
+                    "client_id": "partyverse-ci-placeholder.apps.googleusercontent.com",
+                    "client_type": 3
+                  }
+                ],
                 "api_key": [
                   {
                     "current_key": "ci-only-placeholder-key"
