@@ -1,6 +1,20 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import com.google.firebase.firestore.FirebaseFirestore
+import com.example.viewmodel.VoiceRoomAudioViewModel
+import com.example.R
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.widget.Toast
+import android.content.pm.PackageManager
+import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -130,10 +144,41 @@ fun LivePartyRoomScreen(
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val voiceAudioViewModel: VoiceRoomAudioViewModel = viewModel(
+        key = "voice_${room.id}_${profile.userId}",
+        factory = viewModelFactory {
+            initializer {
+                VoiceRoomAudioViewModel(
+                    context.applicationContext,
+                    FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id)),
+                    room.id,
+                    profile.userId
+                )
+            }
+        }
+    )
+    val voiceAudioState by voiceAudioViewModel.state.collectAsStateWithLifecycle()
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            voiceAudioViewModel.connect(room.memberUids)
+            if (initialMicMuted) voiceAudioViewModel.toggleMute()
+        } else {
+            Toast.makeText(context, "Permita o microfone para falar na sala.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    DisposableEffect(voiceAudioViewModel) {
+        onDispose { voiceAudioViewModel.disconnect() }
+    }
+
+    LaunchedEffect(room.memberUids, voiceAudioState.isActive) {
+        if (voiceAudioState.isActive) voiceAudioViewModel.updateParticipants(room.memberUids)
+    }
 
     var chatInput by remember { mutableStateOf("") }
     var mySeatIndex by remember { mutableIntStateOf(0) }
-    var micMuted by remember(room.id) { mutableStateOf(initialMicMuted) }
     var showBots by remember(room.id) { mutableStateOf(room.memberUids.size <= 1) }
     var showCloseDialog by remember { mutableStateOf(false) }
     var showGiftPicker by remember { mutableStateOf(false) }
@@ -327,26 +372,58 @@ fun LivePartyRoomScreen(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = if (micMuted) NightSurfaceVariant else VictoryMint.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, if (micMuted) Color.Gray else VictoryMint),
+                    color = if (!voiceAudioState.isActive || voiceAudioState.isMuted) NightSurfaceVariant else VictoryMint.copy(alpha = 0.22f),
+                    border = BorderStroke(1.dp, if (!voiceAudioState.isActive || voiceAudioState.isMuted) Color.Gray else VictoryMint),
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
                         .clickable {
-                            micMuted = !micMuted
                             PartySoundEngine.playTap()
+                            if (!voiceAudioState.isActive) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    voiceAudioViewModel.connect(room.memberUids)
+                                    if (initialMicMuted) voiceAudioViewModel.toggleMute()
+                                } else {
+                                    microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            } else {
+                                voiceAudioViewModel.toggleMute()
+                            }
                         }
                         .testTag("room_mic_toggle")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (micMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                            contentDescription = if (micMuted) "Microfone mudo" else "Microfone ativo",
-                            tint = if (micMuted) Color.Gray else VictoryMint
+                            imageVector = if (voiceAudioState.isActive && !voiceAudioState.isMuted) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+                            contentDescription = when {
+                                !voiceAudioState.isActive -> "Entrar na conversa de voz"
+                                voiceAudioState.isMuted -> "Ativar microfone"
+                                else -> "Silenciar microfone"
+                            },
+                            tint = if (voiceAudioState.isActive && !voiceAudioState.isMuted) VictoryMint else Color.Gray
                         )
                     }
                 }
             }
+        }
+
+        if (voiceAudioState.isActive || voiceAudioState.error != null) {
+            Text(
+                text = voiceAudioState.error ?: when {
+                    voiceAudioState.connectedPeers > 0 ->
+                        "Áudio conectado com ${voiceAudioState.connectedPeers} participante(s)"
+                    voiceAudioState.activePeers > 0 ->
+                        "Conectando áudio com ${voiceAudioState.activePeers} participante(s)"
+                    else -> "Microfone ativo · aguardando outros participantes"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (voiceAudioState.error != null) Color(0xFFFF7A7A) else VictoryMint,
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp)
+            )
         }
 
         // Dynamic Capacity Interactive Party Stage + Floating Emoji Burst
