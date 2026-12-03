@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, fix/admin-owner-governance]
   push:
-    branches: [main, fix/admin-owner-governance, integration/webrtc-main]
+    branches: [main, fix/admin-owner-governance]
   workflow_dispatch:
 
 jobs:
