@@ -599,7 +599,6 @@ class PartyRepository(
                     roomRef,
                     mapOf(
                         "seatUids" to seats,
-                        "activeSeats" to seats.count { it.isNotBlank() }.toLong(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
