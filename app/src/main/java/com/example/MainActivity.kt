@@ -120,7 +120,20 @@ class MainActivity : ComponentActivity() {
 
 private data class NavTab(
     val labelRes: Int,
- @Composable
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+private sealed interface ActiveOverlay {
+    data object None : ActiveOverlay
+    data object VoiceLive : ActiveOverlay
+    data class Stage3D(val initialMode: StageSceneMode = StageSceneMode.AVATAR_3D) : ActiveOverlay
+    data class LiveRoom(val roomId: String) : ActiveOverlay
+    data class LiveDraw(val roomId: String, val roomCode: String) : ActiveOverlay
+    data class QuickGame(val gameType: GameType) : ActiveOverlay
+}
+
+@Composable
 private fun PartyVerseRoot(remoteConfigRevision: Int) {
     val announcement = remember(remoteConfigRevision) {
         PartyVerseRemoteConfig.announcement()
@@ -171,24 +184,7 @@ private fun PartyVerseRoot(remoteConfigRevision: Int) {
             }
         }
     }
-}entUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
-    }
-
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        val uid = user.uid
-        val defaultName = user.displayName?.take(20) ?: "Player"
-        key(uid) {
-            PartyAppShell(currentUserId = uid, defaultDisplayName = defaultName)
-        }
-    }
 }
-
 @Composable
 private fun PartyAppShell(
     currentUserId: String,
