@@ -438,7 +438,6 @@ class WebRtcVoiceRoomEngine(
             audioManager.isSpeakerphoneOn = previousSpeakerState
             audioManager.mode = previousAudioMode
         }
-        publishState()
     }
 
     private fun publishState() {
