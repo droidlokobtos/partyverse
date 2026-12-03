@@ -1,10 +1,6 @@
 {
   "firestore": [
     {
-      "database": "(default)",
-      "rules": "firestore.rules"
-    },
-    {
       "database": "ai-studio-android-partyver-ea8babfc-d1c1-4190-8f74-44c04e7a6bd6",
       "rules": "firestore.rules"
     }
