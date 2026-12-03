@@ -602,6 +602,7 @@ class PartyRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+                Unit
             }.await()
 
             Result.success(Unit)
