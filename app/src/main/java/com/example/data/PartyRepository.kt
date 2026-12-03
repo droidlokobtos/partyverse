@@ -460,6 +460,7 @@ class PartyRepository(
                 "status" to RoomStatus.OPEN.name,
                 "openLobby" to true,
                 "memberUids" to listOf(userId),
+                "seatUids" to listOf(userId, "", "", "", "", "", "", ""),
                 "maxPlayers" to maxPlayers.coerceIn(2, 8).toLong(),
                 "roundNumber" to 1L,
                 "currentDrawerId" to userId,
@@ -547,6 +548,62 @@ class PartyRepository(
                 text = "Entrou na festa!",
                 type = RoomMessageType.SYSTEM
             )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Atomically reserves or releases one of the eight voice-stage seats.
+     * A user can hold only one seat, and two users cannot claim the same seat.
+     */
+    suspend fun updateRoomSeat(roomId: String, seatIndex: Int?): Result<Unit> {
+        val path = "rooms/$roomId"
+        return try {
+            val userId = requireUserId()
+            require(seatIndex == null || seatIndex in 0..7) { "Assento inválido." }
+            val roomRef = db.collection("rooms").document(roomId)
+
+            db.runTransaction { transaction ->
+                val snapshot = transaction.get(roomRef)
+                check(snapshot.exists()) { "Esta sala não existe mais." }
+
+                val members = (snapshot.get("memberUids") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    .orEmpty()
+                check(userId in members) { "Entre na sala antes de ocupar um assento." }
+
+                val seats = ((snapshot.get("seatUids") as? List<*>)
+                    ?.filterIsInstance<String>()
+                    ?.take(8)
+                    ?: emptyList()).toMutableList()
+                while (seats.size < 8) seats.add("")
+
+                val previousSeat = seats.indexOf(userId)
+                if (previousSeat >= 0) seats[previousSeat] = ""
+
+                if (seatIndex != null) {
+                    val occupant = seats[seatIndex]
+                    check(occupant.isBlank() || occupant == userId) {
+                        "Este assento acabou de ser ocupado por outra pessoa."
+                    }
+                    seats[seatIndex] = userId
+                }
+
+                transaction.update(
+                    roomRef,
+                    mapOf(
+                        "seatUids" to seats,
+                        "activeSeats" to seats.count { it.isNotBlank() }.toLong(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
