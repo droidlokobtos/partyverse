@@ -9,6 +9,8 @@ import com.example.data.GameType
 import com.example.data.LeaderboardEntry
 import com.example.data.MatchRecord
 import com.example.data.PartyRepository
+import com.example.data.PartyPreferencesRepository
+import com.example.data.PartySettings
 import com.example.data.PartyRoom
 import com.example.data.StageLightingTheme
 import com.example.data.StagePreset
@@ -32,8 +34,32 @@ import kotlinx.coroutines.launch
 class PartyMainViewModel(
     private val repository: PartyRepository,
     val currentUserId: String,
-    defaultDisplayName: String
+    defaultDisplayName: String,
+    private val preferences: PartyPreferencesRepository? = null
 ) : ViewModel() {
+
+    val settings: StateFlow<PartySettings> = (preferences?.settings
+        ?: kotlinx.coroutines.flow.flowOf(PartySettings()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), PartySettings())
+
+    fun updateSoundEnabled(value: Boolean) = updatePreference { preferences?.setSoundEnabled(value) }
+    fun updateHapticsEnabled(value: Boolean) = updatePreference { preferences?.setHapticsEnabled(value) }
+    fun updateMuteMicOnJoin(value: Boolean) = updatePreference { preferences?.setMuteMicOnRoomJoin(value) }
+    fun updateRoomAlerts(value: Boolean) = updatePreference { preferences?.setRoomAlertsEnabled(value) }
+    fun updateStage3dAutoRotate(value: Boolean) = updatePreference { preferences?.setStage3dAutoRotate(value) }
+    fun updateStageLighting(value: StageLightingTheme) = updatePreference { preferences?.setDefaultStageLighting(value) }
+    fun updatePedestalStyle(value: Int) = updatePreference { preferences?.setDefaultPedestalStyle(value) }
+    fun updatePublicLeaderboard(value: Boolean) = updatePreference { preferences?.setPublicLeaderboardVisible(value) }
+    fun resetSettings() = updatePreference { preferences?.resetDefaults() }
+
+    private fun updatePreference(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            runCatching { action() }.onFailure {
+                Log.w(TAG, "Unable to persist app preference", it)
+                _toastMessage.value = "Não foi possível salvar essa configuração."
+            }
+        }
+    }
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
