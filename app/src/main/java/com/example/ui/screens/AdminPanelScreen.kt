@@ -121,6 +121,7 @@ import java.util.Locale
 @Composable
 fun AdminPanelScreen(
     isAdmin: Boolean,
+    isPrimaryAdmin: Boolean,
     currentUserId: String,
     actorEmail: String?,
     platformConfig: PlatformConfig,
@@ -369,6 +370,7 @@ fun AdminPanelScreen(
                 )
 
                 else -> AdminTeamAndLogsTab(
+                    isPrimaryAdmin = isPrimaryAdmin,
                     admins = admins,
                     logs = logs,
                     busyAction = busyAction,
@@ -1437,6 +1439,7 @@ private fun AdminStagesModerationTab(
 
 @Composable
 private fun AdminTeamAndLogsTab(
+    isPrimaryAdmin: Boolean,
     admins: List<AdminMember>,
     logs: List<AdminAuditLog>,
     busyAction: Boolean,
@@ -1452,7 +1455,8 @@ private fun AdminTeamAndLogsTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
+        if (isPrimaryAdmin) {
+            item {
             GlassCard(borderColor = ArcadeGold.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1530,6 +1534,8 @@ private fun AdminTeamAndLogsTab(
                     }
                 }
             }
+        }
+
         }
 
         item {

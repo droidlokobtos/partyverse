@@ -561,9 +561,38 @@ test("Admin Panel governance: zero-trust claims, platformConfig, co-admin delega
       createdAt: now,
     })
   );
+  await assertSucceeds(
+    primaryAdminDb.collection("admins").doc("carol_uid").set({
+      userId: "carol_uid",
+      email: "carol@example.com",
+      role: "ADMIN",
+      grantedBy: ADMIN_UID,
+      createdAt: now,
+    })
+  );
+
+  // Delegated admins may moderate the platform, but cannot grant, edit, or revoke admin access.
+  await assertFails(
+    aliceDb.collection("admins").doc("carol_uid").set({
+      userId: "carol_uid",
+      email: "carol@example.com",
+      role: "ADMIN",
+      grantedBy: ALICE_UID,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("admins").doc(ALICE_UID).update({
+      email: "attacker@example.com",
+    })
+  );
+  await assertFails(aliceDb.collection("admins").doc("carol_uid").delete());
+
   // Bob still cannot read Alice's admin doc, while Alice can read her own
   await assertFails(bobDb.collection("admins").doc(ALICE_UID).get());
   await assertSucceeds(aliceDb.collection("admins").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("admins").get());
+  await assertSucceeds(primaryAdminDb.collection("admins").get());
 
   // Delegated admin (Alice) can list unfiltered collections & moderate room/leaderboard/stage
   await assertSucceeds(aliceDb.collection("rooms").get());
