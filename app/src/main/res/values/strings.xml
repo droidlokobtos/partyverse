@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">PartyVerse</string>
+    <string name="tagline">Jogos de festa, salas ao vivo e diversão sem limites</string>
+    <string name="sign_in_google">Entrar com Google</string>
+    <string name="sign_out">Sair da conta</string>
+    <string name="nav_games">Jogos</string>
+    <string name="nav_lounge">Salas</string>
+    <string name="nav_ranking">Ranking</string>
+    <string name="nav_profile">Avatar</string>
+    <string name="play_now">Jogar Agora</string>
+    <string name="create_room">Criar Sala</string>
+    <string name="join_code">Entrar por Código</string>
+    <string name="game_draw_title">Desenhe &amp; Adivinhe</string>
+    <string name="game_draw_desc">Rabiscos em neon, palpites rápidos e sincronização ao vivo</string>
+    <string name="game_spy_title">Quem é o Espião?</string>
+    <string name="game_spy_desc">Dê pistas sutis, blefe e descubra quem tem a palavra secreta</string>
+    <string name="game_space_title">Lobo Espacial</string>
+    <string name="game_space_desc">Complete tarefas na nave e ejete o impostor antes da sabotagem</string>
+    <string name="game_quiz_title">Duelo Relâmpago</string>
+    <string name="game_quiz_desc">Bata no botão primeiro em rodadas velozes de música e cultura pop</string>
+    <string name="game_mic_title">Pegue o Mic</string>
+    <string name="game_mic_desc">Dispute o microfone no tempo certo e complete a melodia no palco</string>
+    <string name="voice_live_title">Voz Ao Vivo</string>
+    <string name="voice_live_desc">Converse em tempo real por áudio com o Host do PartyVerse</string>
+    <string name="stage_3d_title">Palco 3D Nativo</string>
+    <string name="stage_3d_desc">Gire seu avatar ou a arena de jogos em 360° e salve presets na nuvem</string>
+</resources>

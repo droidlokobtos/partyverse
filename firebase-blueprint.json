@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile, progression stats, and custom avatar appearance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "nickname": { "type": "string", "description": "Player display nickname (2-24 chars)." },
+        "bio": { "type": "string", "description": "Short player status bio (0-120 chars)." },
+        "coins": { "type": "integer", "description": "Earned free Party Coins." },
+        "xp": { "type": "integer", "description": "Total earned XP." },
+        "level": { "type": "integer", "description": "Current player level." },
+        "wins": { "type": "integer", "description": "Total games won." },
+        "gamesPlayed": { "type": "integer", "description": "Total games completed." },
+        "streak": { "type": "integer", "description": "Current win streak." },
+        "avatarSkin": { "type": "integer", "description": "Selected skin tone index." },
+        "avatarHair": { "type": "integer", "description": "Selected hairstyle index." },
+        "avatarHairColor": { "type": "integer", "description": "Selected hair color index." },
+        "avatarEyes": { "type": "integer", "description": "Selected eye expression index." },
+        "avatarAccessory": { "type": "integer", "description": "Selected accessory index." },
+        "avatarOutfit": { "type": "integer", "description": "Selected outfit index." },
+        "avatarAura": { "type": "integer", "description": "Selected neon frame/aura index." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "nickname", "coins", "xp", "level", "wins", "gamesPlayed", "streak",
+        "avatarSkin", "avatarHair", "avatarHairColor", "avatarEyes", "avatarAccessory", "avatarOutfit", "avatarAura",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII player ranking card for the global leaderboard.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "nickname": { "type": "string", "description": "Public player nickname (2-24 chars)." },
+        "xp": { "type": "integer", "description": "Total XP." },
+        "level": { "type": "integer", "description": "Player level." },
+        "wins": { "type": "integer", "description": "Total wins." },
+        "streak": { "type": "integer", "description": "Win streak." },
+        "avatarSkin": { "type": "integer" },
+        "avatarHair": { "type": "integer" },
+        "avatarHairColor": { "type": "integer" },
+        "avatarEyes": { "type": "integer" },
+        "avatarAccessory": { "type": "integer" },
+        "avatarOutfit": { "type": "integer" },
+        "avatarAura": { "type": "integer" },
+        "publicProfile": { "type": "boolean", "description": "Flag allowing signed-in leaderboard listing." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "nickname", "xp", "level", "wins", "streak",
+        "avatarSkin", "avatarHair", "avatarHairColor", "avatarEyes", "avatarAccessory", "avatarOutfit", "avatarAura",
+        "publicProfile", "createdAt", "updatedAt"
+      ]
+    },
+    "PartyRoom": {
+      "title": "PartyRoom",
+      "description": "Live multiplayer party room for lounge hangout or party games.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "hostName": { "type": "string", "description": "Host nickname." },
+        "title": { "type": "string", "description": "Room title (2-40 chars)." },
+        "roomCode": { "type": "string", "description": "Short join code (4-8 alphanumeric)." },
+        "gameType": { "type": "string", "enum": ["LOUNGE", "DRAW_GUESS", "WHO_SPY", "SPACE_WEREWOLF", "SPEED_QUIZ", "MIC_GRAB"] },
+        "status": { "type": "string", "enum": ["OPEN", "PLAYING", "FINISHED"] },
+        "openLobby": { "type": "boolean", "description": "Whether signed-in players can discover and join." },
+        "memberUids": { "type": "array", "description": "Bounded list of up to 8 member UIDs." },
+        "maxPlayers": { "type": "integer", "description": "Max player slots (2-8)." },
+        "roundNumber": { "type": "integer", "description": "Current game round number." },
+        "currentDrawerId": { "type": "string", "description": "Current active drawer or host speaker UID." },
+        "currentPromptHint": { "type": "string", "description": "Public hint or topic banner for current round." },
+        "activeSeats": { "type": "integer", "description": "Count of active seats occupied (0-8)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "hostId", "hostName", "title", "roomCode", "gameType", "status",
+        "openLobby", "memberUids", "maxPlayers", "roundNumber",
+        "currentDrawerId", "currentPromptHint", "activeSeats", "createdAt", "updatedAt"
+      ]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Real-time chat message, game guess, or emoji reaction inside a party room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["CHAT", "GUESS", "REACTION", "SYSTEM"] },
+        "visibleToRoom": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["roomId", "senderId", "senderName", "text", "messageType", "visibleToRoom", "createdAt"]
+    },
+    "DrawStroke": {
+      "title": "DrawStroke",
+      "description": "Normalized vector drawing stroke synced in real time for Draw & Guess.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "drawerId": { "type": "string" },
+        "roundNumber": { "type": "integer" },
+        "colorHex": { "type": "integer" },
+        "strokeWidth": { "type": "number" },
+        "points": { "type": "array", "description": "Interleaved normalized x,y coordinates (2-400 numbers)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["roomId", "drawerId", "roundNumber", "colorHex", "strokeWidth", "points", "createdAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable per-user match history record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "gameType": { "type": "string", "enum": ["DRAW_GUESS", "WHO_SPY", "SPACE_WEREWOLF", "SPEED_QUIZ", "MIC_GRAB"] },
+        "score": { "type": "integer" },
+        "xpEarned": { "type": "integer" },
+        "coinsEarned": { "type": "integer" },
+        "won": { "type": "boolean" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "gameType", "score", "xpEarned", "coinsEarned", "won", "summary", "createdAt"]
+    },
+    "StagePreset": {
+      "title": "StagePreset",
+      "description": "User-saved 3D stage lighting, camera angle, pedestal, and avatar look preset.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Preset name (2-32 chars)." },
+        "sceneMode": { "type": "string", "enum": ["AVATAR_3D", "ARENA_3D"] },
+        "lightingTheme": { "type": "string", "enum": ["NEON_CYBER", "GOLD_VIP", "AURORA_MINT", "SUNSET_POP"] },
+        "pedestalStyle": { "type": "integer", "description": "Pedestal geometry index (0-3)." },
+        "yawDeg": { "type": "number", "description": "Saved 3D camera yaw angle in degrees (-360 to 360)." },
+        "pitchDeg": { "type": "number", "description": "Saved 3D camera pitch angle in degrees (-85 to 85)." },
+        "zoom": { "type": "number", "description": "Saved 3D camera zoom scale (0.5 to 2.5)." },
+        "avatarSkin": { "type": "integer" },
+        "avatarHair": { "type": "integer" },
+        "avatarHairColor": { "type": "integer" },
+        "avatarEyes": { "type": "integer" },
+        "avatarAccessory": { "type": "integer" },
+        "avatarOutfit": { "type": "integer" },
+        "avatarAura": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "name", "sceneMode", "lightingTheme", "pedestalStyle",
+        "yawDeg", "pitchDeg", "zoom",
+        "avatarSkin", "avatarHair", "avatarHairColor", "avatarEyes", "avatarAccessory", "avatarOutfit", "avatarAura",
+        "createdAt"
+      ]
+    },
+    "CommunityStage": {
+      "title": "CommunityStage",
+      "description": "Publicly shared 3D stage showcase with community cheers count.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Creator display nickname (2-24 chars)." },
+        "title": { "type": "string", "description": "Showcase title (2-40 chars)." },
+        "sceneMode": { "type": "string", "enum": ["AVATAR_3D", "ARENA_3D"] },
+        "lightingTheme": { "type": "string", "enum": ["NEON_CYBER", "GOLD_VIP", "AURORA_MINT", "SUNSET_POP"] },
+        "pedestalStyle": { "type": "integer", "description": "Pedestal geometry index (0-3)." },
+        "avatarSkin": { "type": "integer" },
+        "avatarHair": { "type": "integer" },
+        "avatarHairColor": { "type": "integer" },
+        "avatarEyes": { "type": "integer" },
+        "avatarAccessory": { "type": "integer" },
+        "avatarOutfit": { "type": "integer" },
+        "avatarAura": { "type": "integer" },
+        "cheersCount": { "type": "integer", "description": "Total community applause/cheers." },
+        "publicShowcase": { "type": "boolean", "description": "Flag enabling signed-in discovery." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "authorId", "authorName", "title", "sceneMode", "lightingTheme", "pedestalStyle",
+        "avatarSkin", "avatarHair", "avatarHairColor", "avatarEyes", "avatarAccessory", "avatarOutfit", "avatarAura",
+        "cheersCount", "publicShowcase", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profiles owned by each user."
+    },
+    "/users/{userId}/matchHistory/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Completed party game match history scoped per user."
+    },
+    "/users/{userId}/stagePresets/{presetId}": {
+      "schema": { "$ref": "#/entities/StagePreset" },
+      "description": "Custom 3D stage and avatar presets saved per user."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII ranking profiles."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/PartyRoom" },
+      "description": "Live multiplayer party rooms and game lobbies."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Real-time chat, guesses, and emoji bursts per party room."
+    },
+    "/rooms/{roomId}/strokes/{strokeId}": {
+      "schema": { "$ref": "#/entities/DrawStroke" },
+      "description": "Real-time canvas strokes for Draw & Guess."
+    },
+    "/communityStages/{stageId}": {
+      "schema": { "$ref": "#/entities/CommunityStage" },
+      "description": "Public 3D stage showcases published by players with community cheers."
+    }
+  }
+}

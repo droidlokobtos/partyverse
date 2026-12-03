@@ -1,0 +1,6 @@
+{
+  "name": "PartyVerse",
+  "description": "Plataforma social de jogos de festa em tempo real com Desenhe & Adivinhe, Quem é o Espião, Lobo Espacial, Duelo Relâmpago, salas de festa, avatares customizáveis e ranking global.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

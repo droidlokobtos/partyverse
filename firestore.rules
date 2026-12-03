@@ -1,0 +1,420 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidAvatarFields(data) {
+      return data.avatarSkin is int && data.avatarSkin >= 0 && data.avatarSkin <= 12 &&
+             data.avatarHair is int && data.avatarHair >= 0 && data.avatarHair <= 12 &&
+             data.avatarHairColor is int && data.avatarHairColor >= 0 && data.avatarHairColor <= 12 &&
+             data.avatarEyes is int && data.avatarEyes >= 0 && data.avatarEyes <= 12 &&
+             data.avatarAccessory is int && data.avatarAccessory >= 0 && data.avatarAccessory <= 12 &&
+             data.avatarOutfit is int && data.avatarOutfit >= 0 && data.avatarOutfit <= 12 &&
+             data.avatarAura is int && data.avatarAura >= 0 && data.avatarAura <= 12;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 120)) &&
+             data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+             data.level is int && data.level >= 1 && data.level <= 999 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000 &&
+             data.streak is int && data.streak >= 0 && data.streak <= 100000 &&
+             isValidAvatarFields(data) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+             data.level is int && data.level >= 1 && data.level <= 999 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+             data.streak is int && data.streak >= 0 && data.streak <= 100000 &&
+             data.publicProfile is bool &&
+             isValidAvatarFields(data) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoom(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 2 && data.hostName.size() <= 30 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 40 &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 8 &&
+             data.roomCode.matches('^[A-Z0-9]+$') &&
+             data.gameType in ['LOUNGE', 'DRAW_GUESS', 'WHO_SPY', 'SPACE_WEREWOLF', 'SPEED_QUIZ', 'MIC_GRAB'] &&
+             data.status in ['OPEN', 'PLAYING', 'FINISHED'] &&
+             data.openLobby is bool &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 8 &&
+             data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 100 &&
+             data.currentDrawerId is string && data.currentDrawerId.size() <= 128 &&
+             data.currentPromptHint is string && data.currentPromptHint.size() <= 80 &&
+             data.activeSeats is int && data.activeSeats >= 0 && data.activeSeats <= 8 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoomMessage(data) {
+      return data.roomId is string && isValidId(data.roomId) &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 30 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 240 &&
+             data.messageType in ['CHAT', 'GUESS', 'REACTION', 'SYSTEM'] &&
+             data.visibleToRoom is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDrawStroke(data) {
+      return data.roomId is string && isValidId(data.roomId) &&
+             data.drawerId is string && data.drawerId.size() >= 1 && data.drawerId.size() <= 128 &&
+             data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 100 &&
+             data.colorHex is int &&
+             data.strokeWidth is number && data.strokeWidth >= 1 && data.strokeWidth <= 40 &&
+             data.points is list && data.points.size() >= 2 && data.points.size() <= 400 &&
+             data.points[0] is number &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMatchRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.gameType in ['DRAW_GUESS', 'WHO_SPY', 'SPACE_WEREWOLF', 'SPEED_QUIZ', 'MIC_GRAB'] &&
+             data.score is int && data.score >= 0 && data.score <= 100000 &&
+             data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 10000 &&
+             data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 10000 &&
+             data.won is bool &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 160 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidStagePreset(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 32 &&
+             data.sceneMode in ['AVATAR_3D', 'ARENA_3D'] &&
+             data.lightingTheme in ['NEON_CYBER', 'GOLD_VIP', 'AURORA_MINT', 'SUNSET_POP'] &&
+             data.pedestalStyle is int && data.pedestalStyle >= 0 && data.pedestalStyle <= 3 &&
+             data.yawDeg is number && data.yawDeg >= -360 && data.yawDeg <= 360 &&
+             data.pitchDeg is number && data.pitchDeg >= -85 && data.pitchDeg <= 85 &&
+             data.zoom is number && data.zoom >= 0.5 && data.zoom <= 2.5 &&
+             isValidAvatarFields(data) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCommunityStage(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 24 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 40 &&
+             data.sceneMode in ['AVATAR_3D', 'ARENA_3D'] &&
+             data.lightingTheme in ['NEON_CYBER', 'GOLD_VIP', 'AURORA_MINT', 'SUNSET_POP'] &&
+             data.pedestalStyle is int && data.pedestalStyle >= 0 && data.pedestalStyle <= 3 &&
+             isValidAvatarFields(data) &&
+             data.cheersCount is int && data.cheersCount >= 0 && data.cheersCount <= 1000000 &&
+             data.publicShowcase is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. PRIVATE USER PROFILES & MATCH HISTORY ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'nickname', 'coins', 'xp', 'level', 'wins', 'gamesPlayed', 'streak',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                         'avatarOutfit', 'avatarAura', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'nickname', 'bio', 'coins', 'xp', 'level', 'wins', 'gamesPlayed', 'streak',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                         'avatarOutfit', 'avatarAura', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'nickname', 'bio', 'coins', 'xp', 'level', 'wins', 'gamesPlayed', 'streak',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                         'avatarOutfit', 'avatarAura', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /matchHistory/{matchId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(matchId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(matchId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'gameType', 'score', 'xpEarned', 'coinsEarned', 'won', 'summary', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'gameType', 'score', 'xpEarned', 'coinsEarned', 'won', 'summary', 'createdAt'
+                         ]) &&
+                         isValidMatchRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(matchId) && request.auth.uid == userId;
+      }
+
+      match /stagePresets/{presetId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(presetId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(presetId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'sceneMode', 'lightingTheme', 'pedestalStyle',
+                           'yawDeg', 'pitchDeg', 'zoom',
+                           'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes',
+                           'avatarAccessory', 'avatarOutfit', 'avatarAura', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'sceneMode', 'lightingTheme', 'pedestalStyle',
+                           'yawDeg', 'pitchDeg', 'zoom',
+                           'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes',
+                           'avatarAccessory', 'avatarOutfit', 'avatarAura', 'createdAt'
+                         ]) &&
+                         isValidStagePreset(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(presetId) && request.auth.uid == userId;
+      }
+    }
+
+    // --- 2. PUBLIC LEADERBOARD CARDS (NO PII) ---
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (existing().publicProfile == true || request.auth.uid == userId);
+      allow list: if isSignedIn() && existing().publicProfile == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'nickname', 'xp', 'level', 'wins', 'streak',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                         'avatarOutfit', 'avatarAura', 'publicProfile', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'nickname', 'xp', 'level', 'wins', 'streak',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                         'avatarOutfit', 'avatarAura', 'publicProfile', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'nickname', 'xp', 'level', 'wins', 'streak',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                         'avatarOutfit', 'avatarAura', 'publicProfile', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- 3. LIVE MULTIPLAYER PARTY ROOMS ---
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId) &&
+                    (existing().openLobby == true || request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() &&
+                     (existing().openLobby == true || request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().hostId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll([
+                         'hostId', 'hostName', 'title', 'roomCode', 'gameType', 'status',
+                         'openLobby', 'memberUids', 'maxPlayers', 'roundNumber',
+                         'currentDrawerId', 'currentPromptHint', 'activeSeats', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostId', 'hostName', 'title', 'roomCode', 'gameType', 'status',
+                         'openLobby', 'memberUids', 'maxPlayers', 'roundNumber',
+                         'currentDrawerId', 'currentPromptHint', 'activeSeats', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       existing().status != 'FINISHED' &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().roomCode == existing().roomCode &&
+                       (
+                         // Action 1: Join or leave an open lobby
+                         (
+                           existing().openLobby == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'activeSeats', 'updatedAt'])
+                         ) ||
+                         // Action 2: Host or active member updates game state
+                         (
+                           (request.auth.uid == existing().hostId || request.auth.uid in existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'gameType', 'roundNumber', 'currentDrawerId',
+                             'currentPromptHint', 'activeSeats', 'memberUids', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostId == request.auth.uid;
+
+      // Room Messages subcollection
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(messageId) &&
+                      existing().roomId == roomId && existing().visibleToRoom == true;
+        allow list: if isSignedIn() &&
+                       existing().roomId == roomId && existing().visibleToRoom == true;
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(messageId) &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().roomId == roomId &&
+                         incoming().keys().hasAll([
+                           'roomId', 'senderId', 'senderName', 'text', 'messageType', 'visibleToRoom', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'roomId', 'senderId', 'senderName', 'text', 'messageType', 'visibleToRoom', 'createdAt'
+                         ]) &&
+                         isValidRoomMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(messageId) &&
+                         existing().senderId == request.auth.uid;
+      }
+
+      // Draw & Guess Strokes subcollection
+      match /strokes/{strokeId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(strokeId) &&
+                      existing().roomId == roomId;
+        allow list: if isSignedIn() && existing().roomId == roomId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidId(strokeId) &&
+                         incoming().drawerId == request.auth.uid &&
+                         incoming().roomId == roomId &&
+                         incoming().keys().hasAll([
+                           'roomId', 'drawerId', 'roundNumber', 'colorHex', 'strokeWidth', 'points', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'roomId', 'drawerId', 'roundNumber', 'colorHex', 'strokeWidth', 'points', 'createdAt'
+                         ]) &&
+                         isValidDrawStroke(incoming()) &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(strokeId) &&
+                         (
+                           existing().drawerId == request.auth.uid ||
+                           get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+                         );
+      }
+    }
+
+    // --- 4. PUBLIC 3D COMMUNITY STAGE SHOWCASES ---
+    match /communityStages/{stageId} {
+      allow get: if isSignedIn() && isValidId(stageId) &&
+                    (existing().publicShowcase == true || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn() && existing().publicShowcase == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(stageId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().cheersCount == 0 &&
+                       incoming().keys().hasAll([
+                         'authorId', 'authorName', 'title', 'sceneMode', 'lightingTheme', 'pedestalStyle',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes',
+                         'avatarAccessory', 'avatarOutfit', 'avatarAura',
+                         'cheersCount', 'publicShowcase', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'title', 'sceneMode', 'lightingTheme', 'pedestalStyle',
+                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes',
+                         'avatarAccessory', 'avatarOutfit', 'avatarAura',
+                         'cheersCount', 'publicShowcase', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCommunityStage(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(stageId) &&
+                       isValidCommunityStage(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           request.auth.uid == existing().authorId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'sceneMode', 'lightingTheme', 'pedestalStyle', 'publicShowcase', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().publicShowcase == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['cheersCount', 'updatedAt']) &&
+                           incoming().cheersCount == existing().cheersCount + 1
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(stageId) && existing().authorId == request.auth.uid;
+    }
+  }
+}
