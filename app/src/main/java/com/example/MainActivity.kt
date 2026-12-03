@@ -64,6 +64,7 @@ import com.example.config.PartyVerseRemoteConfig
 import com.example.auth.signOutUser
 import com.example.data.GameType
 import com.example.data.PartyRepository
+import com.example.data.PartyPreferencesRepository
 import com.example.data.RoomMessageType
 import com.example.data.StageSceneMode
 import com.example.data.UiState
@@ -78,6 +79,7 @@ import com.example.ui.screens.RankingScreen
 import com.example.ui.screens.RoomsDirectoryScreen
 import com.example.ui.screens.SpaceWerewolfScreen
 import com.example.ui.screens.SpeedQuizScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.Stage3DScreen
 import com.example.ui.screens.VoiceLiveScreen
 import com.example.ui.screens.WhoSpyScreen
@@ -126,6 +128,7 @@ private data class NavTab(
 
 private sealed interface ActiveOverlay {
     data object None : ActiveOverlay
+    data object Settings : ActiveOverlay
     data object VoiceLive : ActiveOverlay
     data class Stage3D(val initialMode: StageSceneMode = StageSceneMode.AVATAR_3D) : ActiveOverlay
     data class LiveRoom(val roomId: String) : ActiveOverlay
@@ -201,12 +204,18 @@ private fun PartyAppShell(
                 val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
-                PartyMainViewModel(PartyRepository(db), currentUserId, defaultDisplayName)
+                PartyMainViewModel(
+                    repository = PartyRepository(db),
+                    currentUserId = currentUserId,
+                    defaultDisplayName = defaultDisplayName,
+                    preferences = PartyPreferencesRepository(app)
+                )
             }
         }
     )
 
     val profileState by mainViewModel.userProfile.collectAsStateWithLifecycle()
+    val settings by mainViewModel.settings.collectAsStateWithLifecycle()
     val roomsState by mainViewModel.openRooms.collectAsStateWithLifecycle()
     val leaderboardState by mainViewModel.leaderboard.collectAsStateWithLifecycle()
     val historyState by mainViewModel.matchHistory.collectAsStateWithLifecycle()
@@ -393,9 +402,24 @@ private fun PartyAppShell(
                                         },
                                         onSignOut = {
                                             signOutUser(credentialManager, scope)
-                                        }
+                                        },
+                                        onOpenSettings = { activeOverlay = ActiveOverlay.Settings }
                                     )
                                 }
+                            }
+
+                            is ActiveOverlay.Settings -> {
+                                SettingsScreen(
+                                    settings = settings,
+                                    onToggleSound = { mainViewModel.updateSoundEnabled(it) },
+                                    onToggleHaptics = { mainViewModel.updateHapticsEnabled(it) },
+                                    onToggleMuteMicOnJoin = { mainViewModel.updateMuteMicOnJoin(it) },
+                                    onToggleRoomAlerts = { mainViewModel.updateRoomAlerts(it) },
+                                    onToggleStage3dAutoRotate = { mainViewModel.updateStage3dAutoRotate(it) },
+                                    onTogglePublicLeaderboard = { mainViewModel.updatePublicLeaderboard(it) },
+                                    onResetDefaults = { mainViewModel.resetSettings() },
+                                    onBack = { activeOverlay = ActiveOverlay.None }
+                                )
                             }
 
                             is ActiveOverlay.VoiceLive -> {

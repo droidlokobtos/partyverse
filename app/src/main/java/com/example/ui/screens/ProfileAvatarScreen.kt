@@ -81,6 +81,7 @@ fun ProfileAvatarScreen(
     onDismissChestBanner: () -> Unit,
     onOpenAvatar3D: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var nickname by remember(profile.userId) { mutableStateOf(profile.nickname) }
@@ -115,6 +116,10 @@ fun ProfileAvatarScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        androidx.compose.material3.OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+            Text("Configurações")
+        }
+
         // Header + Avatar Stage Preview
         GlassCard(
             borderColor = NeonMagenta.copy(alpha = 0.4f),
