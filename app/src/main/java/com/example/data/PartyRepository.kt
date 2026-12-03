@@ -620,8 +620,7 @@ class PartyRepository(
         status: RoomStatus? = null,
         roundNumber: Int? = null,
         currentDrawerId: String? = null,
-        currentPromptHint: String? = null,
-        activeSeats: Int? = null
+        currentPromptHint: String? = null
     ): Result<Unit> {
         val path = "rooms/$roomId"
         return try {
@@ -632,7 +631,6 @@ class PartyRepository(
                 roundNumber?.let { put("roundNumber", it.coerceIn(0, 100).toLong()) }
                 currentDrawerId?.let { put("currentDrawerId", it.take(128)) }
                 currentPromptHint?.let { put("currentPromptHint", it.take(80)) }
-                activeSeats?.let { put("activeSeats", it.coerceIn(0, 8).toLong()) }
                 put("updatedAt", FieldValue.serverTimestamp())
             }
             db.collection("rooms").document(roomId).update(updates).await()
