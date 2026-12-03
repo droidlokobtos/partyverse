@@ -6,10 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -32,6 +34,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.configureAppCheck
+import com.example.config.PartyVerseRemoteConfig
 import com.example.auth.signOutUser
 import com.example.data.GameType
 import com.example.data.PartyRepository
@@ -90,40 +94,84 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
+    private var remoteConfigRevision by mutableIntStateOf(0)
+    private var remoteConfigRegistration: com.google.firebase.remoteconfig.ConfigUpdateListenerRegistration? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
+        remoteConfigRegistration = PartyVerseRemoteConfig.initialize {
+            runOnUiThread { remoteConfigRevision++ }
+        }
         enableEdgeToEdge()
         setContent {
             PartyVerseTheme {
-                PartyVerseRoot()
+                PartyVerseRoot(remoteConfigRevision = remoteConfigRevision)
             }
         }
+    }
+
+    override fun onDestroy() {
+        remoteConfigRegistration?.remove()
+        remoteConfigRegistration = null
+        super.onDestroy()
     }
 }
 
 private data class NavTab(
     val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-)
-
-private sealed interface ActiveOverlay {
-    data object None : ActiveOverlay
-    data object VoiceLive : ActiveOverlay
-    data class Stage3D(val initialMode: StageSceneMode = StageSceneMode.AVATAR_3D) : ActiveOverlay
-    data class LiveRoom(val roomId: String) : ActiveOverlay
-    data class LiveDraw(val roomId: String, val roomCode: String) : ActiveOverlay
-    data class QuickGame(val gameType: GameType) : ActiveOverlay
-}
-
-@Composable
-private fun PartyVerseRoot() {
+ @Composable
+private fun PartyVerseRoot(remoteConfigRevision: Int) {
+    val announcement = remember(remoteConfigRevision) {
+        PartyVerseRemoteConfig.announcement()
+    }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (announcement.enabled && announcement.message.isNotBlank()) {
+            Surface(
+                color = NightSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    if (announcement.title.isNotBlank()) {
+                        Text(
+                            text = announcement.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NeonCyan
+                        )
+                    }
+                    Text(
+                        text = announcement.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            val user = currentUser
+            if (user == null) {
+                AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+            } else {
+                val uid = user.uid
+                val defaultName = user.displayName?.take(20) ?: "Player"
+                key(uid) {
+                    PartyAppShell(currentUserId = uid, defaultDisplayName = defaultName)
+                }
+            }
+        }
+    }
+}entUser
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
