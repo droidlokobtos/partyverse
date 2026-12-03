@@ -503,20 +503,21 @@ service cloud.firestore {
           return request.auth.uid == data.callerId || request.auth.uid == data.calleeId;
         }
 
-        allow get: if isSignedIn() && isValidId(roomId) && isValidId(pairId) &&
+        allow get: if isNotBlocked() && isValidId(roomId) && isValidId(pairId) &&
                       isCallParticipant(existing()) &&
                       request.auth.uid in roomData().memberUids;
         allow list: if false;
 
-        allow create: if isSignedIn() &&
+        allow create: if isNotBlocked() &&
                          isValidId(roomId) && isValidId(pairId) &&
                          incoming().callerId == request.auth.uid &&
+                         !exists(/databases/$(database)/documents/blockedUsers/$(incoming().calleeId)) &&
                          incoming().callerId in roomData().memberUids &&
                          incoming().calleeId in roomData().memberUids &&
                          incoming().offer == null && incoming().answer == null &&
                          isValidVoiceCall(incoming());
 
-        allow update: if isSignedIn() &&
+        allow update: if isNotBlocked() &&
                          isValidId(roomId) && isValidId(pairId) &&
                          isValidVoiceCall(incoming()) &&
                          incoming().callerId == existing().callerId &&
@@ -541,11 +542,11 @@ service cloud.firestore {
           function parentCall() {
             return get(/databases/$(database)/documents/rooms/$(roomId)/voiceCalls/$(pairId)).data;
           }
-          allow create: if isSignedIn() && isValidId(roomId) && isValidId(pairId) &&
+          allow create: if isNotBlocked() && isValidId(roomId) && isValidId(pairId) &&
                            parentCall().callerId == request.auth.uid &&
                            incoming().sessionId == parentCall().sessionId &&
                            isValidVoiceCandidate(incoming());
-          allow get, list: if isSignedIn() &&
+          allow get, list: if isNotBlocked() &&
                               request.auth.uid == parentCall().calleeId;
           allow update, delete: if false;
         }
@@ -554,11 +555,11 @@ service cloud.firestore {
           function parentCall() {
             return get(/databases/$(database)/documents/rooms/$(roomId)/voiceCalls/$(pairId)).data;
           }
-          allow create: if isSignedIn() && isValidId(roomId) && isValidId(pairId) &&
+          allow create: if isNotBlocked() && isValidId(roomId) && isValidId(pairId) &&
                            parentCall().calleeId == request.auth.uid &&
                            incoming().sessionId == parentCall().sessionId &&
                            isValidVoiceCandidate(incoming());
-          allow get, list: if isSignedIn() &&
+          allow get, list: if isNotBlocked() &&
                               request.auth.uid == parentCall().callerId;
           allow update, delete: if false;
         }
