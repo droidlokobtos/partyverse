@@ -188,6 +188,132 @@
         "avatarSkin", "avatarHair", "avatarHairColor", "avatarEyes", "avatarAccessory", "avatarOutfit", "avatarAura",
         "cheersCount", "publicShowcase", "createdAt", "updatedAt"
       ]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global platform configuration controlled by verified administrators.",
+      "type": "object",
+      "properties": {
+        "announcementBanner": { "type": "string", "description": "Global marquee banner text (0-140 chars)." },
+        "xpMultiplier": { "type": "integer", "description": "Global XP multiplier (1 or 2)." },
+        "roomsCreationEnabled": { "type": "boolean", "description": "Whether regular users can open new multiplayer rooms." },
+        "featuredGameType": { "type": "string", "enum": ["LOUNGE", "DRAW_GUESS", "WHO_SPY", "SPACE_WEREWOLF", "SPEED_QUIZ", "MIC_GRAB"] },
+        "maintenanceNotice": { "type": "string", "description": "Optional maintenance notice shown to users (0-140 chars)." },
+        "updatedBy": { "type": "string", "description": "Admin UID that last saved the config." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "announcementBanner", "xpMultiplier", "roomsCreationEnabled",
+        "featuredGameType", "maintenanceNotice", "updatedBy", "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Delegated administrator role grant verified in Firestore rules.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the administrator." },
+        "email": { "type": "string", "description": "Administrator Google account email." },
+        "role": { "type": "string", "enum": ["ADMIN"] },
+        "grantedBy": { "type": "string", "description": "UID of the admin who granted access." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "email", "role", "grantedBy", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative moderation and configuration audit entry.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "description": "Admin UID that performed the action." },
+        "actorEmail": { "type": "string", "description": "Admin email at the time of action." },
+        "action": { "type": "string", "enum": ["UPDATE_CONFIG", "CLOSE_ROOM", "MODERATE_PLAYER", "MODERATE_STAGE", "GRANT_ADMIN", "REVOKE_ADMIN", "BLOCK_USER", "UNBLOCK_USER", "UPDATE_ECONOMY", "ADJUST_COINS", "CREATE_GIFT", "UPDATE_GIFT", "DELETE_GIFT"] },
+        "targetId": { "type": "string", "description": "Target document or resource identifier." },
+        "details": { "type": "string", "description": "Human-readable action summary (1-200 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["actorId", "actorEmail", "action", "targetId", "details", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Zero-trust suspension record managed exclusively by verified administrators.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Blocked user Firebase Auth UID." },
+        "nickname": { "type": "string", "description": "Display nickname snapshot (2-24 chars)." },
+        "reason": { "type": "string", "description": "Moderation reason shown to admins and the blocked account (2-160 chars)." },
+        "blockedBy": { "type": "string", "description": "Admin UID that applied the block." },
+        "blockedByEmail": { "type": "string", "description": "Admin email that applied the block." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "nickname", "reason", "blockedBy", "blockedByEmail", "createdAt"]
+    },
+    "EconomyConfig": {
+      "title": "EconomyConfig",
+      "description": "Global coin economy rules controlled by verified administrators.",
+      "type": "object",
+      "properties": {
+        "starterCoins": { "type": "integer", "description": "Initial Party Coins granted to new players." },
+        "winCoinsReward": { "type": "integer", "description": "Base coins earned per match win." },
+        "participationCoinsReward": { "type": "integer", "description": "Base coins earned per completed match." },
+        "chestCostCoins": { "type": "integer", "description": "Coins required to open the Baú Neon surprise chest." },
+        "coinsMultiplier": { "type": "integer", "description": "Global match coin multiplier (1 or 2)." },
+        "giftXpBonusPct": { "type": "integer", "description": "Extra XP percentage granted when sending virtual gifts (0-500)." },
+        "updatedBy": { "type": "string", "description": "Admin UID that saved economy rules." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "starterCoins", "winCoinsReward", "participationCoinsReward",
+        "chestCostCoins", "coinsMultiplier", "giftXpBonusPct",
+        "updatedBy", "updatedAt"
+      ]
+    },
+    "VirtualGift": {
+      "title": "VirtualGift",
+      "description": "Catalog item representing a virtual gift and animated celebration effect.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Gift display name (2-32 chars)." },
+        "emoji": { "type": "string", "description": "Representative emoji (1-16 chars)." },
+        "coinCost": { "type": "integer", "description": "Cost in Party Coins (1-100000)." },
+        "xpBonus": { "type": "integer", "description": "XP granted to sender when gifting (0-10000)." },
+        "effectType": { "type": "string", "enum": ["SPARKLE_BURST", "ROCKET_LAUNCH", "NEON_FIREWORKS", "HEART_RAIN", "CROWN_HALO"] },
+        "accentHex": { "type": "integer", "description": "ARGB color hex integer for particle visuals." },
+        "durationSec": { "type": "integer", "description": "Effect playback duration in seconds (2-10)." },
+        "active": { "type": "boolean", "description": "Whether gift is available in live rooms." },
+        "createdBy": { "type": "string", "description": "Admin UID that created the gift." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "name", "emoji", "coinCost", "xpBonus", "effectType",
+        "accentHex", "durationSec", "active", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "GiftEvent": {
+      "title": "GiftEvent",
+      "description": "Real-time virtual gift broadcast inside an active party room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "giftId": { "type": "string" },
+        "giftName": { "type": "string" },
+        "giftEmoji": { "type": "string" },
+        "coinCost": { "type": "integer" },
+        "xpBonus": { "type": "integer" },
+        "effectType": { "type": "string", "enum": ["SPARKLE_BURST", "ROCKET_LAUNCH", "NEON_FIREWORKS", "HEART_RAIN", "CROWN_HALO"] },
+        "accentHex": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "roomId", "senderId", "senderName", "recipientName",
+        "giftId", "giftName", "giftEmoji", "coinCost", "xpBonus",
+        "effectType", "accentHex", "durationSec", "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -219,9 +345,37 @@
       "schema": { "$ref": "#/entities/DrawStroke" },
       "description": "Real-time canvas strokes for Draw & Guess."
     },
+    "/rooms/{roomId}/giftEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/GiftEvent" },
+      "description": "Real-time virtual gift celebrations sent inside a party room."
+    },
     "/communityStages/{stageId}": {
       "schema": { "$ref": "#/entities/CommunityStage" },
       "description": "Public 3D stage showcases published by players with community cheers."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global app configuration managed by verified admins."
+    },
+    "/economyConfig/{configId}": {
+      "schema": { "$ref": "#/entities/EconomyConfig" },
+      "description": "Global coin economy configuration managed by verified admins."
+    },
+    "/gifts/{giftId}": {
+      "schema": { "$ref": "#/entities/VirtualGift" },
+      "description": "Virtual gift catalog and animation effects managed by verified admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Delegated co-admin access registry."
+    },
+    "/adminLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable administrative audit logs."
+    },
+    "/blockedUsers/{userId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Admin-enforced user block registry."
     }
   }
 }

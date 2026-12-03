@@ -4,13 +4,17 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.DrawStroke
+import com.example.data.EconomyConfig
 import com.example.data.GameType
+import com.example.data.GiftEvent
 import com.example.data.PartyRepository
 import com.example.data.PartyRoom
 import com.example.data.RoomMessage
 import com.example.data.RoomMessageType
 import com.example.data.RoomStatus
 import com.example.data.UiState
+import com.example.data.UserProfile
+import com.example.data.VirtualGift
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,10 +57,37 @@ class ActiveRoomViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
+    val giftEventsState: StateFlow<List<GiftEvent>> = repository.observeRoomGiftEvents(roomId, currentUserId)
+        .catch { error ->
+            val root = unwrapFirestoreError(error)
+            Log.w(TAG, "Error observing gift events", root)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     fun sendChat(senderName: String, text: String, type: RoomMessageType = RoomMessageType.CHAT) {
         if (text.isBlank()) return
         viewModelScope.launch {
             repository.sendRoomMessage(roomId, senderName, text, type)
+        }
+    }
+
+    fun sendGift(
+        profile: UserProfile,
+        gift: VirtualGift,
+        recipientName: String,
+        economyConfig: EconomyConfig,
+        onResult: (Result<GiftEvent>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = repository.sendRoomGift(
+                roomId = roomId,
+                currentProfile = profile,
+                gift = gift,
+                recipientName = recipientName,
+                economyConfig = economyConfig
+            )
+            onResult(result)
         }
     }
 

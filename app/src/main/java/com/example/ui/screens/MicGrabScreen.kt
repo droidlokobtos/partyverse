@@ -276,7 +276,7 @@ fun MicGrabScreen(
                                 selectedVerse = idx
                                 if (correct) {
                                     score += 180
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    PartySoundEngine.triggerHaptic(haptics, HapticFeedbackType.LongPress)
                                     PartySoundEngine.playSuccess()
                                 } else {
                                     rivalScore += 60
@@ -317,7 +317,7 @@ fun MicGrabScreen(
                         .clickable {
                             when (phase) {
                                 MicPhase.GRAB_READY -> {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    PartySoundEngine.triggerHaptic(haptics, HapticFeedbackType.LongPress)
                                     PartySoundEngine.playGrabMic()
                                     micGrabs++
                                     score += 60

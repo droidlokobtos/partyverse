@@ -24,4 +24,8 @@
     <string name="voice_live_desc">Converse em tempo real por áudio com o Host do PartyVerse</string>
     <string name="stage_3d_title">Palco 3D Nativo</string>
     <string name="stage_3d_desc">Gire seu avatar ou a arena de jogos em 360° e salve presets na nuvem</string>
+    <string name="settings_title">Configurações</string>
+    <string name="settings_subtitle">Áudio, palco 3D, salas e privacidade na nuvem</string>
+    <string name="admin_panel_title">Dashboard Admin</string>
+    <string name="admin_panel_subtitle">Métricas ao vivo, gerenciamento de usuários e moderação</string>
 </resources>

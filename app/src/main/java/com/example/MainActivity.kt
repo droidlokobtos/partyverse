@@ -4,24 +4,37 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -56,14 +69,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.audio.PartySoundEngine
 import com.example.auth.configureAppCheck
 import com.example.auth.signOutUser
+import com.example.data.EconomyConfig
 import com.example.data.GameType
+import com.example.data.PartyPreferencesRepository
 import com.example.data.PartyRepository
+import com.example.data.PartyRoom
 import com.example.data.RoomMessageType
 import com.example.data.StageSceneMode
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.data.VirtualGift
+import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DrawGuessScreen
 import com.example.ui.screens.HomeScreen
@@ -72,6 +91,7 @@ import com.example.ui.screens.MicGrabScreen
 import com.example.ui.screens.ProfileAvatarScreen
 import com.example.ui.screens.RankingScreen
 import com.example.ui.screens.RoomsDirectoryScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpaceWerewolfScreen
 import com.example.ui.screens.SpeedQuizScreen
 import com.example.ui.screens.Stage3DScreen
@@ -83,6 +103,7 @@ import com.example.ui.theme.NightSurfaceVariant
 import com.example.ui.theme.NightVoid
 import com.example.ui.theme.PartyVerseTheme
 import com.example.viewmodel.ActiveRoomViewModel
+import com.example.viewmodel.AdminViewModel
 import com.example.viewmodel.PartyMainViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -110,6 +131,8 @@ private data class NavTab(
 
 private sealed interface ActiveOverlay {
     data object None : ActiveOverlay
+    data object Settings : ActiveOverlay
+    data object AdminPanel : ActiveOverlay
     data object VoiceLive : ActiveOverlay
     data class Stage3D(val initialMode: StageSceneMode = StageSceneMode.AVATAR_3D) : ActiveOverlay
     data class LiveRoom(val roomId: String) : ActiveOverlay
@@ -136,7 +159,12 @@ private fun PartyVerseRoot() {
         val uid = user.uid
         val defaultName = user.displayName?.take(20) ?: "Player"
         key(uid) {
-            PartyAppShell(currentUserId = uid, defaultDisplayName = defaultName)
+            PartyAppShell(
+                currentUserId = uid,
+                defaultDisplayName = defaultName,
+                userEmail = user.email,
+                isEmailVerified = user.isEmailVerified
+            )
         }
     }
 }
@@ -144,7 +172,9 @@ private fun PartyVerseRoot() {
 @Composable
 private fun PartyAppShell(
     currentUserId: String,
-    defaultDisplayName: String
+    defaultDisplayName: String,
+    userEmail: String?,
+    isEmailVerified: Boolean
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,7 +187,29 @@ private fun PartyAppShell(
                 val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
-                PartyMainViewModel(PartyRepository(db), currentUserId, defaultDisplayName)
+                PartyMainViewModel(
+                    repository = PartyRepository(db),
+                    preferences = PartyPreferencesRepository(app),
+                    currentUserId = currentUserId,
+                    defaultDisplayName = defaultDisplayName
+                )
+            }
+        }
+    )
+
+    val adminViewModel: AdminViewModel = viewModel(
+        key = "${currentUserId}_admin",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                AdminViewModel(
+                    repository = PartyRepository(db),
+                    currentUserId = currentUserId,
+                    userEmail = userEmail,
+                    isEmailVerified = isEmailVerified
+                )
             }
         }
     )
@@ -168,8 +220,30 @@ private fun PartyAppShell(
     val historyState by mainViewModel.matchHistory.collectAsStateWithLifecycle()
     val stagePresetsState by mainViewModel.stagePresets.collectAsStateWithLifecycle()
     val communityStagesState by mainViewModel.communityStages.collectAsStateWithLifecycle()
+    val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+    val platformConfig by mainViewModel.platformConfig.collectAsStateWithLifecycle()
+    val economyConfig by mainViewModel.economyConfig.collectAsStateWithLifecycle()
+    val activeGifts by mainViewModel.activeGifts.collectAsStateWithLifecycle()
+    val currentUserBlocked by mainViewModel.currentUserBlocked.collectAsStateWithLifecycle()
     val toastMessage by mainViewModel.toastMessage.collectAsStateWithLifecycle()
     val chestBanner by mainViewModel.lastChestBanner.collectAsStateWithLifecycle()
+
+    val isAdmin by adminViewModel.isAdmin.collectAsStateWithLifecycle()
+    val adminEconomyConfig by adminViewModel.economyConfig.collectAsStateWithLifecycle()
+    val adminGiftsState by adminViewModel.adminGifts.collectAsStateWithLifecycle()
+    val adminRoomsState by adminViewModel.adminRooms.collectAsStateWithLifecycle()
+    val adminUsersState by adminViewModel.adminUsers.collectAsStateWithLifecycle()
+    val adminUserRows by adminViewModel.adminUserRows.collectAsStateWithLifecycle()
+    val adminStagesState by adminViewModel.adminStages.collectAsStateWithLifecycle()
+    val adminMembersState by adminViewModel.adminMembers.collectAsStateWithLifecycle()
+    val adminLogsState by adminViewModel.adminLogs.collectAsStateWithLifecycle()
+    val adminBusy by adminViewModel.busyAction.collectAsStateWithLifecycle()
+    val adminFeedback by adminViewModel.feedbackMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(settings.soundEnabled, settings.hapticsEnabled) {
+        PartySoundEngine.soundEnabled = settings.soundEnabled
+        PartySoundEngine.hapticsEnabled = settings.hapticsEnabled
+    }
 
     val profile = (profileState as? UiState.Success)?.data ?: UserProfile(
         id = currentUserId,
@@ -189,9 +263,77 @@ private fun PartyAppShell(
             mainViewModel.clearToast()
         }
     }
+    LaunchedEffect(adminFeedback) {
+        adminFeedback?.let {
+            snackbarHostState.showSnackbar(it)
+            adminViewModel.clearFeedback()
+        }
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeOverlay by remember { mutableStateOf<ActiveOverlay>(ActiveOverlay.None) }
+
+    val openAdminCallback: (() -> Unit)? = if (isAdmin) {
+        { activeOverlay = ActiveOverlay.AdminPanel }
+    } else null
+
+    val blockedRecord = currentUserBlocked
+    if (blockedRecord != null && !isAdmin) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(NightVoid)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            com.example.ui.components.GlassCard(
+                borderColor = com.example.ui.theme.AlertCoral.copy(alpha = 0.6f),
+                modifier = Modifier.widthIn(max = 460.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Block,
+                        contentDescription = null,
+                        tint = com.example.ui.theme.AlertCoral,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text("Conta Bloqueada", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                    Text(
+                        text = "Seu acesso ao PartyVerse foi suspenso pela administração.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Motivo: ${blockedRecord.reason}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = com.example.ui.theme.AlertCoral
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = { signOutUser(credentialManager, scope) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = com.example.ui.theme.AlertCoral.copy(alpha = 0.22f),
+                            contentColor = com.example.ui.theme.AlertCoral
+                        ),
+                        border = BorderStroke(1.dp, com.example.ui.theme.AlertCoral.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.sign_out))
+                    }
+                }
+            }
+        }
+        return
+    }
 
     val tabs = remember {
         listOf(
@@ -280,11 +422,21 @@ private fun PartyAppShell(
                                     0 -> HomeScreen(
                                         profile = profile,
                                         openRooms = openRooms,
+                                        soundEnabled = settings.soundEnabled,
+                                        platformConfig = platformConfig,
+                                        onOpenAdmin = openAdminCallback,
+                                        onToggleSound = { enabled -> mainViewModel.updateSoundEnabled(enabled) },
+                                        onOpenSettings = { activeOverlay = ActiveOverlay.Settings },
                                         onQuickPlay = { gameType ->
                                             activeOverlay = ActiveOverlay.QuickGame(gameType)
                                         },
-                                        onCreateRoom = { title, gameType ->
-                                            mainViewModel.createRoom(title, gameType) { room ->
+                                        onQuickMatch = { gameType ->
+                                            mainViewModel.quickMatch(gameType, bypassPause = isAdmin) { room ->
+                                                activeOverlay = ActiveOverlay.LiveRoom(room.id)
+                                            }
+                                        },
+                                        onCreateRoom = { title, gameType, maxPlayers ->
+                                            mainViewModel.createRoom(title, gameType, maxPlayers, bypassPause = isAdmin) { room ->
                                                 activeOverlay = ActiveOverlay.LiveRoom(room.id)
                                             }
                                         },
@@ -308,8 +460,13 @@ private fun PartyAppShell(
                                         roomsState = roomsState,
                                         currentUserId = currentUserId,
                                         onRetry = { mainViewModel.retryRooms() },
-                                        onCreateRoom = { title, gameType ->
-                                            mainViewModel.createRoom(title, gameType) { room ->
+                                        onQuickMatch = { gameType ->
+                                            mainViewModel.quickMatch(gameType, bypassPause = isAdmin) { room ->
+                                                activeOverlay = ActiveOverlay.LiveRoom(room.id)
+                                            }
+                                        },
+                                        onCreateRoom = { title, gameType, maxPlayers ->
+                                            mainViewModel.createRoom(title, gameType, maxPlayers, bypassPause = isAdmin) { room ->
                                                 activeOverlay = ActiveOverlay.LiveRoom(room.id)
                                             }
                                         },
@@ -329,12 +486,15 @@ private fun PartyAppShell(
                                         currentUserId = currentUserId,
                                         profile = profile,
                                         leaderboard = leaderboard,
-                                        matchHistory = matchHistory
+                                        matchHistory = matchHistory,
+                                        isPublicProfile = settings.publicLeaderboardVisible,
+                                        onOpenSettings = { activeOverlay = ActiveOverlay.Settings }
                                     )
 
                                     3 -> ProfileAvatarScreen(
                                         profile = profile,
                                         chestBanner = chestBanner,
+                                        chestCostCoins = economyConfig.effectiveChestCostCoins,
                                         onSave = { nick, bio, avatar ->
                                             mainViewModel.saveProfile(nick, bio, avatar)
                                         },
@@ -347,11 +507,77 @@ private fun PartyAppShell(
                                         onOpenAvatar3D = {
                                             activeOverlay = ActiveOverlay.Stage3D(StageSceneMode.AVATAR_3D)
                                         },
+                                        onOpenSettings = {
+                                            activeOverlay = ActiveOverlay.Settings
+                                        },
                                         onSignOut = {
                                             signOutUser(credentialManager, scope)
                                         }
                                     )
                                 }
+                            }
+
+                            is ActiveOverlay.Settings -> {
+                                SettingsScreen(
+                                    profile = profile,
+                                    userEmail = userEmail,
+                                    settings = settings,
+                                    onToggleSound = { mainViewModel.updateSoundEnabled(it) },
+                                    onToggleHaptics = { mainViewModel.updateHapticsEnabled(it) },
+                                    onToggleMuteMicOnJoin = { mainViewModel.updateMuteMicOnRoomJoin(it) },
+                                    onToggleRoomAlerts = { mainViewModel.updateRoomAlerts(it) },
+                                    onToggleStage3dAutoRotate = { mainViewModel.updateStage3dAutoRotate(it) },
+                                    onSelectStageLighting = { mainViewModel.updateDefaultStageLighting(it) },
+                                    onSelectPedestalStyle = { mainViewModel.updateDefaultPedestalStyle(it) },
+                                    onTogglePublicLeaderboard = { mainViewModel.updatePublicLeaderboard(it) },
+                                    onOpenStage3D = { activeOverlay = ActiveOverlay.Stage3D(StageSceneMode.AVATAR_3D) },
+                                    onOpenAdmin = openAdminCallback,
+                                    onResetDefaults = { mainViewModel.resetSettings() },
+                                    onSignOut = { signOutUser(credentialManager, scope) },
+                                    onBack = { activeOverlay = ActiveOverlay.None }
+                                )
+                            }
+
+                            is ActiveOverlay.AdminPanel -> {
+                                AdminPanelScreen(
+                                    isAdmin = isAdmin,
+                                    currentUserId = currentUserId,
+                                    actorEmail = userEmail,
+                                    platformConfig = platformConfig,
+                                    economyConfig = adminEconomyConfig,
+                                    usersState = adminUsersState,
+                                    userRows = adminUserRows,
+                                    roomsState = adminRoomsState,
+                                    stagesState = adminStagesState,
+                                    giftsState = adminGiftsState,
+                                    adminMembersState = adminMembersState,
+                                    adminLogsState = adminLogsState,
+                                    busyAction = adminBusy,
+                                    onSaveGlobalConfig = { banner, xpMult, roomsEnabled, featured, notice ->
+                                        adminViewModel.saveGlobalConfig(banner, xpMult, roomsEnabled, featured, notice)
+                                    },
+                                    onSaveEconomyConfig = { starter, win, part, chest, mult, giftXpPct ->
+                                        adminViewModel.saveEconomyConfig(starter, win, part, chest, mult, giftXpPct)
+                                    },
+                                    onAdjustUserCoins = { targetUser, delta, reason ->
+                                        adminViewModel.adjustUserCoins(targetUser, delta, reason)
+                                    },
+                                    onSaveGift = { giftId, name, emoji, cost, xp, effect, hex, duration, active ->
+                                        adminViewModel.saveGift(giftId, name, emoji, cost, xp, effect, hex, duration, active)
+                                    },
+                                    onToggleGiftActive = { gift -> adminViewModel.toggleGiftActive(gift) },
+                                    onDeleteGift = { gift -> adminViewModel.deleteGift(gift) },
+                                    onSeedDefaultGifts = { adminViewModel.seedDefaultGifts() },
+                                    onCloseRoom = { room -> adminViewModel.closeRoom(room) },
+                                    onBlockUser = { user, reason -> adminViewModel.blockUser(user, reason) },
+                                    onUnblockUser = { user -> adminViewModel.unblockUser(user) },
+                                    onToggleUserRankingVisibility = { user -> adminViewModel.toggleUserRankingVisibility(user) },
+                                    onToggleStageVisibility = { stage -> adminViewModel.toggleStageVisibility(stage) },
+                                    onDeleteStage = { stage -> adminViewModel.deleteStage(stage) },
+                                    onGrantCoAdmin = { uid, email -> adminViewModel.grantCoAdmin(uid, email) },
+                                    onRevokeCoAdmin = { member -> adminViewModel.revokeCoAdmin(member) },
+                                    onBack = { activeOverlay = ActiveOverlay.None }
+                                )
                             }
 
                             is ActiveOverlay.VoiceLive -> {
@@ -368,6 +594,9 @@ private fun PartyAppShell(
                                     presets = stagePresets,
                                     communityStages = communityStages,
                                     initialSceneMode = overlay.initialMode,
+                                    defaultLightingTheme = settings.defaultStageLighting,
+                                    defaultPedestalStyle = settings.defaultPedestalStyle,
+                                    defaultAutoRotate = settings.stage3dAutoRotate,
                                     onSavePreset = { name, mode, theme, pedestal, yaw, pitch, zoom, avatar ->
                                         mainViewModel.saveStagePreset(name, mode, theme, pedestal, yaw, pitch, zoom, avatar)
                                     },
@@ -392,9 +621,20 @@ private fun PartyAppShell(
                                     roomId = overlay.roomId,
                                     currentUserId = currentUserId,
                                     profile = profile,
+                                    economyConfig = economyConfig,
+                                    activeGifts = activeGifts,
                                     isLiveDraw = false,
+                                    initialMicMuted = settings.muteMicOnRoomJoin,
                                     onBack = { activeOverlay = ActiveOverlay.None },
-                                    onShowToast = { msg -> mainViewModel.showToast(msg) },
+                                    onLeaveNonHost = { room -> mainViewModel.leaveRoom(room) },
+                                    onCloseRoom = {
+                                        mainViewModel.closeRoom(overlay.roomId) {
+                                            activeOverlay = ActiveOverlay.None
+                                        }
+                                    },
+                                    onShowToast = { msg ->
+                                        if (settings.roomAlertsEnabled) mainViewModel.showToast(msg)
+                                    },
                                     onOpenLiveDraw = { code ->
                                         activeOverlay = ActiveOverlay.LiveDraw(overlay.roomId, code)
                                     },
@@ -418,9 +658,16 @@ private fun PartyAppShell(
                                     roomId = overlay.roomId,
                                     currentUserId = currentUserId,
                                     profile = profile,
+                                    economyConfig = economyConfig,
+                                    activeGifts = activeGifts,
                                     isLiveDraw = true,
+                                    initialMicMuted = settings.muteMicOnRoomJoin,
                                     onBack = { activeOverlay = ActiveOverlay.LiveRoom(overlay.roomId) },
-                                    onShowToast = { msg -> mainViewModel.showToast(msg) },
+                                    onLeaveNonHost = {},
+                                    onCloseRoom = null,
+                                    onShowToast = { msg ->
+                                        if (settings.roomAlertsEnabled) mainViewModel.showToast(msg)
+                                    },
                                     onOpenLiveDraw = {},
                                     onLaunchQuickGame = {},
                                     onLaunchVoiceLive = {},
@@ -489,8 +736,13 @@ private fun LiveRoomHostContainer(
     roomId: String,
     currentUserId: String,
     profile: UserProfile,
+    economyConfig: EconomyConfig,
+    activeGifts: List<VirtualGift>,
     isLiveDraw: Boolean,
+    initialMicMuted: Boolean,
     onBack: () -> Unit,
+    onLeaveNonHost: (PartyRoom) -> Unit,
+    onCloseRoom: (() -> Unit)?,
     onShowToast: (String) -> Unit,
     onOpenLiveDraw: (roomCode: String) -> Unit,
     onLaunchQuickGame: (GameType) -> Unit,
@@ -513,6 +765,7 @@ private fun LiveRoomHostContainer(
     val roomState by roomViewModel.roomState.collectAsStateWithLifecycle()
     val messagesState by roomViewModel.messagesState.collectAsStateWithLifecycle()
     val strokesState by roomViewModel.strokesState.collectAsStateWithLifecycle()
+    val giftEvents by roomViewModel.giftEventsState.collectAsStateWithLifecycle()
 
     val room = (roomState as? UiState.Success)?.data
     val messages = (messagesState as? UiState.Success)?.data ?: emptyList()
@@ -548,9 +801,25 @@ private fun LiveRoomHostContainer(
             room = room,
             profile = profile,
             messages = messages,
-            onBack = onBack,
+            activeGifts = activeGifts,
+            giftEvents = giftEvents,
+            onBack = {
+                if (room.hostId != currentUserId) {
+                    onLeaveNonHost(room)
+                }
+                onBack()
+            },
             onSendMessage = { text, type ->
                 roomViewModel.sendChat(profile.nickname, text, type)
+            },
+            onSendGift = { gift, recipientName ->
+                roomViewModel.sendGift(profile, gift, recipientName, economyConfig) { result ->
+                    result.onSuccess { ev ->
+                        onShowToast("Você enviou ${ev.giftEmoji} ${ev.giftName} (+${ev.xpBonus} XP)!")
+                    }.onFailure { err ->
+                        onShowToast(err.message ?: "Não foi possível enviar o presente.")
+                    }
+                }
             },
             onUpdateSeatCount = { seats -> roomViewModel.updateSeats(seats) },
             onShowToast = onShowToast,
@@ -563,7 +832,9 @@ private fun LiveRoomHostContainer(
                 onLaunchQuickGame(gameType)
             },
             onLaunchVoiceLive = onLaunchVoiceLive,
-            onLaunchStage3D = onLaunchStage3D
+            onLaunchStage3D = onLaunchStage3D,
+            onCloseRoom = onCloseRoom,
+            initialMicMuted = initialMicMuted
         )
     }
 }

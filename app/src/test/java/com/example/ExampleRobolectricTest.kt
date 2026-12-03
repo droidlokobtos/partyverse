@@ -6,6 +6,8 @@ import com.example.data.GameType
 import com.example.data.MatchRecord
 import com.example.data.PartyGameContent
 import com.example.data.UserProfile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -155,6 +157,162 @@ class ExampleRobolectricTest {
         assertEquals(listOf(fullSpyRoom), com.example.data.filterActiveRooms(rooms, "PV9988", null, false))
         assertEquals(listOf(openDrawRoom), com.example.data.filterActiveRooms(rooms, "desenho", null, false))
     }
+
+    @Test
+    fun `party preferences repository persists and resets user settings`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = com.example.data.PartyPreferencesRepository(context)
+        repo.resetDefaults()
+
+        val initial = repo.settings.first()
+        assertEquals(com.example.data.PartySettings(), initial)
+
+        repo.setSoundEnabled(false)
+        repo.setHapticsEnabled(false)
+        repo.setRoomAlertsEnabled(false)
+        repo.setMuteMicOnRoomJoin(true)
+        repo.setDefaultStageLighting(com.example.data.StageLightingTheme.GOLD_VIP)
+        repo.setDefaultPedestalStyle(2)
+        repo.setPublicLeaderboardVisible(false)
+
+        val updated = repo.settings.first()
+        assertFalse(updated.soundEnabled)
+        assertFalse(updated.hapticsEnabled)
+        assertFalse(updated.roomAlertsEnabled)
+        assertTrue(updated.muteMicOnRoomJoin)
+        assertEquals(com.example.data.StageLightingTheme.GOLD_VIP, updated.defaultStageLighting)
+        assertEquals(2, updated.defaultPedestalStyle)
+        assertFalse(updated.publicLeaderboardVisible)
+
+        repo.resetDefaults()
+        val reset = repo.settings.first()
+        assertEquals(com.example.data.PartySettings(), reset)
+    }
+
+    @Test
+    fun `pickBestQuickMatchRoom selects populated open room matching game type`() {
+        val fullRoom = com.example.data.PartyRoom(
+            id = "full",
+            gameType = GameType.WHO_SPY.name,
+            memberUids = listOf("a", "b", "c", "d"),
+            maxPlayers = 4L,
+            openLobby = true
+        )
+        val soloDraw = com.example.data.PartyRoom(
+            id = "solo_draw",
+            gameType = GameType.DRAW_GUESS.name,
+            memberUids = listOf("u2"),
+            maxPlayers = 8L,
+            openLobby = true
+        )
+        val crowdedDraw = com.example.data.PartyRoom(
+            id = "crowded_draw",
+            gameType = GameType.DRAW_GUESS.name,
+            memberUids = listOf("u3", "u4", "u5"),
+            maxPlayers = 8L,
+            openLobby = true
+        )
+        val rooms = listOf(fullRoom, soloDraw, crowdedDraw)
+
+        val pickedDraw = com.example.data.pickBestQuickMatchRoom(rooms, GameType.DRAW_GUESS, "me")
+        assertEquals("crowded_draw", pickedDraw?.id)
+
+        val pickedSpy = com.example.data.pickBestQuickMatchRoom(rooms, GameType.WHO_SPY, "me")
+        assertEquals(null, pickedSpy)
+    }
+
+    @Test
+    fun `admin panel models and verified primary admin check enforce safe bounds`() {
+        assertTrue(com.example.data.isPrimaryAdminEmail("wesleiwilliamemprego@gmail.com", true))
+        assertTrue(com.example.data.isPrimaryAdminEmail("  wesleiwilliamemprego@gmail.com ", true))
+        assertFalse(com.example.data.isPrimaryAdminEmail("wesleiwilliamemprego@gmail.com", false))
+        assertFalse(com.example.data.isPrimaryAdminEmail("random@example.com", true))
+        assertFalse(com.example.data.isPrimaryAdminEmail(null, true))
+
+        val highMultConfig = com.example.data.PlatformConfig(
+            xpMultiplier = 99L,
+            featuredGameType = GameType.MIC_GRAB.name,
+            roomsCreationEnabled = false
+        )
+        assertEquals(2, highMultConfig.effectiveXpMultiplier)
+        assertEquals(GameType.MIC_GRAB, highMultConfig.parsedFeaturedGame)
+        assertFalse(highMultConfig.roomsCreationEnabled)
+
+        val lowMultConfig = com.example.data.PlatformConfig(xpMultiplier = 0L)
+        assertEquals(1, lowMultConfig.effectiveXpMultiplier)
+
+        val log = com.example.data.AdminAuditLog(action = "BLOCK_USER", targetId = "u2")
+        assertEquals(com.example.data.AdminAuditAction.BLOCK_USER, log.parsedAction)
+        assertEquals(
+            com.example.data.AdminAuditAction.UPDATE_CONFIG,
+            com.example.data.AdminAuditAction.fromRaw("UNKNOWN_ACTION")
+        )
+    }
+
+    @Test
+    fun `admin user management table merges profiles, leaderboard, blocks and filters accurately`() {
+        val alice = UserProfile(id = "u1", userId = "u1", nickname = "AliceNeon", level = 5L, xp = 1200L)
+        val bob = UserProfile(id = "u2", userId = "u2", nickname = "BobSpam", level = 2L, xp = 320L)
+        val bobBlock = com.example.data.BlockedUser(userId = "u2", nickname = "BobSpam", reason = "Spam")
+        val aliceLb = com.example.data.LeaderboardEntry(userId = "u1", nickname = "AliceNeon", publicProfile = true)
+
+        val rows = com.example.data.buildAdminUserRows(
+            users = listOf(alice, bob),
+            leaderboard = listOf(aliceLb),
+            blockedUsers = listOf(bobBlock),
+            admins = emptyList()
+        )
+        assertEquals(2, rows.size)
+        // Blocked users surface first for immediate admin visibility
+        assertEquals("u2", rows.first().userId)
+        assertTrue(rows.first().isBlocked)
+        assertEquals("Spam", rows.first().blocked?.reason)
+
+        val activeOnly = com.example.data.filterAdminUserRows(rows, "", statusFilter = 1)
+        assertEquals(listOf("u1"), activeOnly.map { it.userId })
+
+        val blockedOnly = com.example.data.filterAdminUserRows(rows, "", statusFilter = 2)
+        assertEquals(listOf("u2"), blockedOnly.map { it.userId })
+
+        val byQuery = com.example.data.filterAdminUserRows(rows, "alice", statusFilter = 0)
+        assertEquals(listOf("u1"), byQuery.map { it.userId })
+    }
+
+    @Test
+    fun `coin economy formulas, clamping, and virtual gift effect seeds behave deterministically`() {
+        val economy = com.example.data.EconomyConfig(
+            starterCoins = 450L,
+            winCoinsReward = 80L,
+            participationCoinsReward = 30L,
+            chestCostCoins = 120L,
+            coinsMultiplier = 2L,
+            giftXpBonusPct = 50L
+        )
+        assertEquals(450L, economy.effectiveStarterCoins)
+        assertEquals(120L, economy.effectiveChestCostCoins)
+        assertEquals(2, economy.effectiveCoinsMultiplier)
+
+        // Win: (80 + 100/25=4) * 2 = 168 coins
+        assertEquals(168L, com.example.data.computeMatchCoinsEarned(won = true, score = 100, economyConfig = economy))
+        // Loss: (30 + 50/25=2) * 2 = 64 coins
+        assertEquals(64L, com.example.data.computeMatchCoinsEarned(won = false, score = 50, economyConfig = economy))
+
+        // Gift XP bonus: 100 base + 50% = 150 XP
+        assertEquals(150L, com.example.data.computeGiftXpEarned(100L, economy))
+
+        // Coin adjustment clamping [0, 10_000_000]
+        assertEquals(0L, com.example.data.computeAdjustedCoins(50L, -500L))
+        assertEquals(850L, com.example.data.computeAdjustedCoins(350L, 500L))
+
+        val seeds = com.example.data.defaultVirtualGiftSeeds()
+        assertEquals(5, seeds.size)
+        assertEquals(
+            com.example.data.GiftEffectType.entries.toSet(),
+            seeds.map { it.parsedEffectType }.toSet()
+        )
+        assertEquals(
+            com.example.data.GiftEffectType.SPARKLE_BURST,
+            com.example.data.GiftEffectType.fromRaw("NON_EXISTENT")
+        )
+    }
 }
-
-

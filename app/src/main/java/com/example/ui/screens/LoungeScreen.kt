@@ -35,23 +35,31 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.ChairAlt
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,11 +82,15 @@ import androidx.compose.ui.unit.sp
 import com.example.audio.PartySoundEngine
 import com.example.data.AvatarConfig
 import com.example.data.GameType
+import com.example.data.GiftEvent
 import com.example.data.PartyGameContent
 import com.example.data.PartyRoom
 import com.example.data.RoomMessage
 import com.example.data.RoomMessageType
 import com.example.data.UserProfile
+import com.example.data.VirtualGift
+import com.example.data.defaultVirtualGiftSeeds
+import com.example.ui.components.GiftEffectOverlay
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LiveBadge
 import com.example.ui.components.NeonEqualizerBanner
@@ -88,6 +100,7 @@ import com.example.ui.theme.ArcadeGold
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonMagenta
+import com.example.ui.theme.NightSurface
 import com.example.ui.theme.NightSurfaceVariant
 import com.example.ui.theme.NightVoid
 import com.example.ui.theme.VictoryMint
@@ -98,14 +111,19 @@ fun LivePartyRoomScreen(
     room: PartyRoom,
     profile: UserProfile,
     messages: List<RoomMessage>,
+    activeGifts: List<VirtualGift> = emptyList(),
+    giftEvents: List<GiftEvent> = emptyList(),
     onBack: () -> Unit,
     onSendMessage: (String, RoomMessageType) -> Unit,
+    onSendGift: (VirtualGift, String) -> Unit = { _, _ -> },
     onUpdateSeatCount: (Int) -> Unit,
     onShowToast: (String) -> Unit,
     onLaunchLiveDraw: () -> Unit,
     onLaunchGame: (GameType) -> Unit,
     onLaunchVoiceLive: () -> Unit,
     onLaunchStage3D: () -> Unit,
+    onCloseRoom: (() -> Unit)? = null,
+    initialMicMuted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -115,10 +133,30 @@ fun LivePartyRoomScreen(
 
     var chatInput by remember { mutableStateOf("") }
     var mySeatIndex by remember { mutableIntStateOf(0) }
-    var micMuted by remember { mutableStateOf(false) }
+    var micMuted by remember(room.id) { mutableStateOf(initialMicMuted) }
+    var showBots by remember(room.id) { mutableStateOf(room.memberUids.size <= 1) }
+    var showCloseDialog by remember { mutableStateOf(false) }
+    var showGiftPicker by remember { mutableStateOf(false) }
+    var selectedGiftRecipient by remember { mutableStateOf("Toda a Sala") }
+    var activeGiftEffect by remember { mutableStateOf<GiftEvent?>(null) }
+    var lastPlayedGiftEventId by remember(room.id) { mutableStateOf<String?>(null) }
+    var giftBaselineInitialized by remember(room.id) { mutableStateOf(false) }
     var floatingEmoji by remember { mutableStateOf<String?>(null) }
     var localBotMessages by remember { mutableStateOf<List<RoomMessage>>(emptyList()) }
     var botReplyNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(giftEvents) {
+        if (!giftBaselineInitialized) {
+            lastPlayedGiftEventId = giftEvents.lastOrNull()?.id
+            giftBaselineInitialized = true
+        } else {
+            val newest = giftEvents.lastOrNull()
+            if (newest != null && newest.id.isNotBlank() && newest.id != lastPlayedGiftEventId) {
+                lastPlayedGiftEventId = newest.id
+                activeGiftEffect = newest
+            }
+        }
+    }
 
     LaunchedEffect(floatingEmoji) {
         if (floatingEmoji != null) {
@@ -128,7 +166,7 @@ fun LivePartyRoomScreen(
     }
 
     LaunchedEffect(botReplyNonce) {
-        if (botReplyNonce > 0) {
+        if (botReplyNonce > 0 && showBots) {
             delay(950L)
             val bot = PartyGameContent.partyBots[botReplyNonce % 3]
             val reply = PartyGameContent.botChatReplies[botReplyNonce % PartyGameContent.botChatReplies.size]
@@ -148,26 +186,75 @@ fun LivePartyRoomScreen(
         messages + localBotMessages
     }
 
-    val seats = remember(mySeatIndex, profile.nickname, profile.avatarSkin, profile.avatarHair, profile.avatarAura) {
-        List(8) { index ->
-            when {
-                index == mySeatIndex -> SeatOccupant(profile.nickname, profile.toAvatarConfig(), occupied = true, isSelf = true)
-                index in 1..3 -> {
-                    val bot = PartyGameContent.partyBots[(index - 1) % PartyGameContent.partyBots.size]
-                    SeatOccupant(bot.name, bot.avatar, occupied = true, isSelf = false)
+    val otherRealMembers = remember(room.memberUids, profile.userId, room.hostId, room.hostName, messages) {
+        room.memberUids
+            .filter { it != profile.userId }
+            .mapIndexed { idx, uid ->
+                val resolvedName = when {
+                    uid == room.hostId -> room.hostName
+                    else -> messages.lastOrNull { it.senderId == uid }?.senderName ?: "Jogador ${idx + 2}"
                 }
+                val hash = uid.hashCode().let { if (it < 0) -it else it }
+                val avatar = AvatarConfig(
+                    skin = hash % 6,
+                    hair = (hash / 3) % 6,
+                    hairColor = (hash / 5) % 7,
+                    eyes = (hash / 7) % 6,
+                    accessory = (hash / 11) % 6,
+                    outfit = (hash / 13) % 6,
+                    aura = (hash / 17) % 6
+                )
+                SeatOccupant(resolvedName, avatar, occupied = true, isSelf = false)
+            }
+    }
+
+    val capacity = room.capacity
+    val clampedMySeat = mySeatIndex.coerceIn(0, (capacity - 1).coerceAtLeast(0))
+    val seats = remember(
+        capacity,
+        clampedMySeat,
+        otherRealMembers,
+        showBots,
+        profile.nickname,
+        profile.avatarSkin,
+        profile.avatarHair,
+        profile.avatarAura
+    ) {
+        val otherQueue = ArrayDeque(otherRealMembers)
+        val botQueue = if (showBots) ArrayDeque(PartyGameContent.partyBots.map {
+            SeatOccupant(it.name, it.avatar, occupied = true, isSelf = false)
+        }) else ArrayDeque()
+
+        List(capacity) { index ->
+            when {
+                index == clampedMySeat -> SeatOccupant(profile.nickname, profile.toAvatarConfig(), occupied = true, isSelf = true)
+                otherQueue.isNotEmpty() -> otherQueue.removeFirst()
+                botQueue.isNotEmpty() -> botQueue.removeFirst()
                 else -> SeatOccupant("Livre", AvatarConfig(), occupied = false, isSelf = false)
             }
         }
     }
 
-    Column(
+    val availableGifts = remember(activeGifts) {
+        if (activeGifts.isNotEmpty()) activeGifts else defaultVirtualGiftSeeds()
+    }
+    val recipientOptions = remember(room.hostName, otherRealMembers) {
+        (listOf("Toda a Sala", room.hostName) + otherRealMembers.map { it.name })
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF1A0F40), NightVoid)))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         // Top Room Bar with Copy Code & Share Invite
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -200,11 +287,11 @@ fun LivePartyRoomScreen(
                                 onShowToast("Código #${room.roomCode} copiado!")
                             }
                         )
-                        Text("• ${room.memberUids.size} na sala", style = MaterialTheme.typography.labelSmall, color = VictoryMint)
+                        Text("• ${room.currentPlayerCount}/${room.capacity} na sala", style = MaterialTheme.typography.labelSmall, color = VictoryMint)
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = {
                         clipboard.setText(AnnotatedString(room.roomCode))
@@ -230,12 +317,20 @@ fun LivePartyRoomScreen(
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = "Convidar amigos", tint = NeonCyan)
                 }
+                if (room.hostId == profile.userId && onCloseRoom != null) {
+                    IconButton(
+                        onClick = { showCloseDialog = true },
+                        modifier = Modifier.testTag("room_close_btn")
+                    ) {
+                        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Encerrar sala", tint = Color(0xFFFF6B6B))
+                    }
+                }
                 Surface(
                     shape = CircleShape,
                     color = if (micMuted) NightSurfaceVariant else VictoryMint.copy(alpha = 0.22f),
                     border = BorderStroke(1.dp, if (micMuted) Color.Gray else VictoryMint),
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable {
                             micMuted = !micMuted
@@ -254,7 +349,7 @@ fun LivePartyRoomScreen(
             }
         }
 
-        // 8-Seat Interactive Party Stage + Floating Emoji Burst
+        // Dynamic Capacity Interactive Party Stage + Floating Emoji Burst
         Box(modifier = Modifier.fillMaxWidth()) {
             GlassCard(
                 borderColor = NeonMagenta.copy(alpha = 0.35f),
@@ -267,14 +362,34 @@ fun LivePartyRoomScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LiveBadge(text = "PALCO AO VIVO", accent = NeonMagenta)
-                        Text("Toque em um assento livre", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = showBots,
+                                onClick = {
+                                    showBots = !showBots
+                                    PartySoundEngine.playTap()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.SmartToy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                },
+                                label = { Text("Bots", style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NeonCyan.copy(alpha = 0.22f),
+                                    selectedLabelColor = NeonCyan
+                                ),
+                                modifier = Modifier.testTag("room_bots_toggle")
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(172.dp),
+                            .height(if (capacity <= 4) 88.dp else 172.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         userScrollEnabled = false
@@ -288,7 +403,7 @@ fun LivePartyRoomScreen(
                                         if (!seat.occupied) {
                                             mySeatIndex = index
                                             PartySoundEngine.playTap()
-                                            onUpdateSeatCount(4)
+                                            onUpdateSeatCount(seats.count { it.occupied }.coerceIn(1, 8))
                                         }
                                     }
                                     .padding(4.dp)
@@ -469,8 +584,35 @@ fun LivePartyRoomScreen(
             }
         }
 
-        // Quick Emoji Reaction Bar
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Quick Emoji & Gift Reaction Bar
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = ArcadeGold.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, ArcadeGold.copy(alpha = 0.75f)),
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            PartySoundEngine.playTap()
+                            showGiftPicker = true
+                        }
+                        .testTag("room_open_gifts_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.CardGiftcard, contentDescription = "Presentear", tint = ArcadeGold, modifier = Modifier.size(18.dp))
+                        Text("Presentes", style = MaterialTheme.typography.labelLarge, color = ArcadeGold)
+                    }
+                }
+            }
             items(PartyGameContent.quickEmojis) { emoji ->
                 Surface(
                     shape = CircleShape,
@@ -529,6 +671,140 @@ fun LivePartyRoomScreen(
                 }
             }
         }
+        } // Close Column inside Box
+
+        GiftEffectOverlay(
+            event = activeGiftEffect,
+            onFinished = { activeGiftEffect = null }
+        )
+    }
+
+    if (showGiftPicker) {
+        AlertDialog(
+            onDismissRequest = { showGiftPicker = false },
+            containerColor = NightSurface,
+            icon = { Icon(Icons.Rounded.CardGiftcard, contentDescription = null, tint = ArcadeGold) },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Enviar Presente", color = Color.White)
+                    Text("${profile.coins} 🪙", style = MaterialTheme.typography.titleSmall, color = ArcadeGold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Destinatário na sala:", style = MaterialTheme.typography.labelMedium, color = NeonCyan)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(recipientOptions) { recipient ->
+                            FilterChip(
+                                selected = selectedGiftRecipient == recipient,
+                                onClick = { selectedGiftRecipient = recipient },
+                                label = { Text(recipient) }
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.height(270.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(availableGifts, key = { it.id.ifBlank { it.name } }) { gift ->
+                            val accent = Color(gift.accentColorLong)
+                            val canAfford = profile.coins >= gift.coinCost
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = NightSurfaceVariant.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, if (canAfford) accent.copy(alpha = 0.55f) else Color.Gray.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable(enabled = canAfford) {
+                                        showGiftPicker = false
+                                        onSendGift(gift, selectedGiftRecipient)
+                                    }
+                                    .testTag("room_send_gift_${gift.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(gift.emoji, fontSize = 26.sp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(gift.name, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                        Text(
+                                            "${gift.parsedEffectType.label} • +${gift.xpBonus} XP",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (canAfford) ArcadeGold else Color.Gray.copy(alpha = 0.3f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.MonetizationOn,
+                                                contentDescription = null,
+                                                tint = NightVoid,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                "${gift.coinCost}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = NightVoid
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGiftPicker = false }) {
+                    Text("Fechar", color = Color.White)
+                }
+            }
+        )
+    }
+
+    if (showCloseDialog && onCloseRoom != null) {
+        AlertDialog(
+            onDismissRequest = { showCloseDialog = false },
+            containerColor = NightVoid,
+            title = { Text("Encerrar sala?", color = Color.White) },
+            text = {
+                Text(
+                    "Esta sala será removida da listagem ao vivo para todos os jogadores.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCloseDialog = false
+                        onCloseRoom()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6B6B), contentColor = NightVoid)
+                ) {
+                    Text("Encerrar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloseDialog = false }) {
+                    Text("Cancelar", color = Color.White)
+                }
+            }
+        )
     }
 }
 

@@ -456,3 +456,377 @@ test("Community 3D stages: filtered list, +1 cheers update, anti-cheat & owner-o
   await assertSucceeds(aliceDb.collection("communityStages").doc("stage_1").delete());
 });
 
+test("Admin Panel governance: zero-trust claims, platformConfig, co-admin delegation, moderation & immutable logs", async () => {
+  const ADMIN_UID = "admin_primary_uid";
+  const ADMIN_EMAIL = "wesleiwilliamemprego@gmail.com";
+  const now = new Date(Date.now() - 2000);
+
+  const primaryAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const unverifiedClaimDb = testEnv
+    .authenticatedContext("spoof_uid", { email: ADMIN_EMAIL, email_verified: false })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true })
+    .firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+
+  const validConfig = {
+    announcementBanner: "Happy Hour 2x XP ativo no PartyVerse!",
+    xpMultiplier: 2,
+    roomsCreationEnabled: true,
+    featuredGameType: "MIC_GRAB",
+    maintenanceNotice: "",
+    updatedBy: ADMIN_UID,
+    updatedAt: now,
+  };
+
+  // Unverified admin email or normal user cannot write global platformConfig
+  await assertFails(
+    unverifiedClaimDb.collection("platformConfig").doc("global").set({
+      ...validConfig,
+      updatedBy: "spoof_uid",
+    })
+  );
+  await assertFails(
+    bobDb.collection("platformConfig").doc("global").set({
+      ...validConfig,
+      updatedBy: BOB_UID,
+    })
+  );
+
+  // Primary verified admin can write platformConfig/global, and Bob can read 'global'
+  await assertSucceeds(primaryAdminDb.collection("platformConfig").doc("global").set(validConfig));
+  await assertSucceeds(bobDb.collection("platformConfig").doc("global").get());
+  // Bob cannot list platformConfig collection
+  await assertFails(bobDb.collection("platformConfig").get());
+
+  // Bob cannot self-promote in /admins or read/write /adminLogs
+  await assertFails(
+    bobDb.collection("admins").doc(BOB_UID).set({
+      userId: BOB_UID,
+      email: "bob@example.com",
+      role: "ADMIN",
+      grantedBy: BOB_UID,
+      createdAt: now,
+    })
+  );
+  await assertFails(bobDb.collection("adminLogs").get());
+  await assertFails(
+    bobDb.collection("adminLogs").doc("fake_log").set({
+      actorId: BOB_UID,
+      actorEmail: "bob@example.com",
+      action: "UPDATE_CONFIG",
+      targetId: "global",
+      details: "Tentativa indevida",
+      createdAt: now,
+    })
+  );
+
+  // Alice creates a room, leaderboard entry, and community stage for moderation tests
+  await assertSucceeds(aliceDb.collection("rooms").doc("mod_room").set(validRoomPayload(ALICE_UID, now)));
+  await assertSucceeds(aliceDb.collection("leaderboard").doc(ALICE_UID).set(validLeaderboardPayload(ALICE_UID, now)));
+  await assertSucceeds(
+    aliceDb.collection("communityStages").doc("mod_stage").set({
+      authorId: ALICE_UID,
+      authorName: "AliceNeon",
+      title: "Palco Teste",
+      sceneMode: "AVATAR_3D",
+      lightingTheme: "NEON_CYBER",
+      pedestalStyle: 0,
+      avatarSkin: 1,
+      avatarHair: 2,
+      avatarHairColor: 0,
+      avatarEyes: 0,
+      avatarAccessory: 1,
+      avatarOutfit: 0,
+      avatarAura: 0,
+      cheersCount: 0,
+      publicShowcase: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Primary admin delegates co-admin role to Alice
+  await assertSucceeds(
+    primaryAdminDb.collection("admins").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      role: "ADMIN",
+      grantedBy: ADMIN_UID,
+      createdAt: now,
+    })
+  );
+  // Bob still cannot read Alice's admin doc, while Alice can read her own
+  await assertFails(bobDb.collection("admins").doc(ALICE_UID).get());
+  await assertSucceeds(aliceDb.collection("admins").doc(ALICE_UID).get());
+
+  // Delegated admin (Alice) can list unfiltered collections & moderate room/leaderboard/stage
+  await assertSucceeds(aliceDb.collection("rooms").get());
+  await assertSucceeds(aliceDb.collection("leaderboard").get());
+  await assertSucceeds(aliceDb.collection("communityStages").get());
+  await assertSucceeds(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).update({
+      publicProfile: false,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    primaryAdminDb.collection("communityStages").doc("mod_stage").update({
+      publicShowcase: false,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(primaryAdminDb.collection("rooms").doc("mod_room").delete());
+
+  // Admin writes immutable audit log; update/delete on audit logs must always fail
+  await assertSucceeds(
+    primaryAdminDb.collection("adminLogs").doc("log_1").set({
+      actorId: ADMIN_UID,
+      actorEmail: ADMIN_EMAIL,
+      action: "CLOSE_ROOM",
+      targetId: "mod_room",
+      details: "Sala encerrada pela moderação.",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(primaryAdminDb.collection("adminLogs").get());
+  await assertFails(
+    primaryAdminDb.collection("adminLogs").doc("log_1").update({ details: "Adulterado" })
+  );
+  await assertFails(primaryAdminDb.collection("adminLogs").doc("log_1").delete());
+
+  // Primary admin cannot accidentally delete own doc (self-delete denied), but can revoke co-admin Alice
+  await assertFails(aliceDb.collection("admins").doc(ALICE_UID).delete());
+  await assertSucceeds(primaryAdminDb.collection("admins").doc(ALICE_UID).delete());
+});
+
+test("Admin Dashboard user table & blocking: admin lists users, blocks/unblocks account, blocked user cannot create rooms or chat", async () => {
+  const ADMIN_UID = "admin_primary_uid";
+  const ADMIN_EMAIL = "wesleiwilliamemprego@gmail.com";
+  const now = new Date(Date.now() - 2000);
+
+  const primaryAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true })
+    .firestore();
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validProfilePayload(ALICE_UID, now)));
+  await assertSucceeds(bobDb.collection("users").doc(BOB_UID).set(validProfilePayload(BOB_UID, now)));
+
+  // Regular user cannot list all /users; verified admin can
+  await assertFails(bobDb.collection("users").get());
+  await assertSucceeds(primaryAdminDb.collection("users").get());
+
+  // Bob cannot block Alice or unblock anyone
+  await assertFails(
+    bobDb.collection("blockedUsers").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      nickname: "AliceNeon",
+      reason: "Teste indevido",
+      blockedBy: BOB_UID,
+      blockedByEmail: "bob@example.com",
+      createdAt: now,
+    })
+  );
+
+  // Admin blocks Bob
+  await assertSucceeds(
+    primaryAdminDb.collection("blockedUsers").doc(BOB_UID).set({
+      userId: BOB_UID,
+      nickname: "BobPlayer",
+      reason: "Spam no chat das salas",
+      blockedBy: ADMIN_UID,
+      blockedByEmail: ADMIN_EMAIL,
+      createdAt: now,
+    })
+  );
+
+  // Admin logs the block
+  await assertSucceeds(
+    primaryAdminDb.collection("adminLogs").doc("block_log_1").set({
+      actorId: ADMIN_UID,
+      actorEmail: ADMIN_EMAIL,
+      action: "BLOCK_USER",
+      targetId: BOB_UID,
+      details: "Bloqueou BobPlayer: Spam no chat das salas",
+      createdAt: now,
+    })
+  );
+
+  // Bob can read his own suspension record, cannot read /blockedUsers list, and cannot delete his own block
+  await assertSucceeds(bobDb.collection("blockedUsers").doc(BOB_UID).get());
+  await assertFails(bobDb.collection("blockedUsers").get());
+  await assertFails(bobDb.collection("blockedUsers").doc(BOB_UID).delete());
+
+  // Blocked user Bob cannot create a new room or publish a 3D stage
+  await assertFails(bobDb.collection("rooms").doc("bob_room").set(validRoomPayload(BOB_UID, now)));
+
+  // Admin unblocks Bob, after which Bob can create a room again
+  await assertSucceeds(primaryAdminDb.collection("blockedUsers").doc(BOB_UID).delete());
+  await assertSucceeds(bobDb.collection("rooms").doc("bob_room").set(validRoomPayload(BOB_UID, now)));
+});
+
+test("Admin Coin Economy, Gift Catalog & Room Gift Effects: zero-trust rules and live events", async () => {
+  const ADMIN_UID = "admin_primary_uid";
+  const ADMIN_EMAIL = "wesleiwilliamemprego@gmail.com";
+  const now = new Date(Date.now() - 2000);
+
+  const primaryAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true })
+    .firestore();
+
+  const validEconomy = {
+    starterCoins: 400,
+    winCoinsReward: 80,
+    participationCoinsReward: 30,
+    chestCostCoins: 120,
+    coinsMultiplier: 2,
+    giftXpBonusPct: 25,
+    updatedBy: ADMIN_UID,
+    updatedAt: now,
+  };
+
+  // Regular user cannot update economyConfig; admin can write and users can read 'global'
+  await assertFails(
+    bobDb.collection("economyConfig").doc("global").set({ ...validEconomy, updatedBy: BOB_UID })
+  );
+  await assertSucceeds(primaryAdminDb.collection("economyConfig").doc("global").set(validEconomy));
+  await assertSucceeds(bobDb.collection("economyConfig").doc("global").get());
+  await assertFails(bobDb.collection("economyConfig").get());
+
+  // Seed user profiles and verify admin coin adjustments vs regular user denial
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).set(validProfilePayload(ALICE_UID, now)));
+  await assertSucceeds(bobDb.collection("users").doc(BOB_UID).set(validProfilePayload(BOB_UID, now)));
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).update({
+      coins: 999999,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    primaryAdminDb.collection("users").doc(ALICE_UID).update({
+      coins: 1500,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin creates active and inactive gifts; regular user can list ONLY active == true
+  const activeGift = {
+    name: "Foguete Ciber",
+    emoji: "🚀",
+    coinCost: 120,
+    xpBonus: 80,
+    effectType: "ROCKET_LAUNCH",
+    accentHex: 0xFFFF2E93,
+    durationSec: 4,
+    active: true,
+    createdBy: ADMIN_UID,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const pausedGift = {
+    ...activeGift,
+    name: "Coroa Secreta",
+    emoji: "👑",
+    effectType: "CROWN_HALO",
+    active: false,
+  };
+
+  await assertFails(bobDb.collection("gifts").doc("g_bad").set({ ...activeGift, createdBy: BOB_UID }));
+  await assertSucceeds(primaryAdminDb.collection("gifts").doc("g_rocket").set(activeGift));
+  await assertSucceeds(primaryAdminDb.collection("gifts").doc("g_crown").set(pausedGift));
+
+  // Bob can query active gifts; Bob cannot query unfiltered /gifts or paused gift
+  await assertSucceeds(bobDb.collection("gifts").where("active", "==", true).get());
+  await assertFails(bobDb.collection("gifts").get());
+  await assertFails(bobDb.collection("gifts").doc("g_crown").get());
+  await assertSucceeds(primaryAdminDb.collection("gifts").get());
+
+  // Admin logs economy & gift audit actions
+  await assertSucceeds(
+    primaryAdminDb.collection("adminLogs").doc("econ_log_1").set({
+      actorId: ADMIN_UID,
+      actorEmail: ADMIN_EMAIL,
+      action: "CREATE_GIFT",
+      targetId: "g_rocket",
+      details: "Criou o presente 🚀 Foguete Ciber (120 moedas)",
+      createdAt: now,
+    })
+  );
+
+  // Live room giftEvents: Alice opens room, Bob sends gift event & both read; blocked Bob cannot send
+  await assertSucceeds(aliceDb.collection("rooms").doc("gift_room").set(validRoomPayload(ALICE_UID, now)));
+  await assertSucceeds(
+    bobDb.collection("rooms").doc("gift_room").collection("giftEvents").doc("ev_1").set({
+      roomId: "gift_room",
+      senderId: BOB_UID,
+      senderName: "BobBeats",
+      recipientName: "AliceNeon",
+      giftId: "g_rocket",
+      giftName: "Foguete Ciber",
+      giftEmoji: "🚀",
+      coinCost: 120,
+      xpBonus: 80,
+      effectType: "ROCKET_LAUNCH",
+      accentHex: 0xFFFF2E93,
+      durationSec: 4,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb
+      .collection("rooms")
+      .doc("gift_room")
+      .collection("giftEvents")
+      .where("roomId", "==", "gift_room")
+      .get()
+  );
+
+  await assertSucceeds(
+    primaryAdminDb.collection("blockedUsers").doc(BOB_UID).set({
+      userId: BOB_UID,
+      nickname: "BobBeats",
+      reason: "Teste de bloqueio",
+      blockedBy: ADMIN_UID,
+      blockedByEmail: ADMIN_EMAIL,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("rooms").doc("gift_room").collection("giftEvents").doc("ev_2").set({
+      roomId: "gift_room",
+      senderId: BOB_UID,
+      senderName: "BobBeats",
+      recipientName: "AliceNeon",
+      giftId: "g_rocket",
+      giftName: "Foguete Ciber",
+      giftEmoji: "🚀",
+      coinCost: 120,
+      xpBonus: 80,
+      effectType: "ROCKET_LAUNCH",
+      accentHex: 0xFFFF2E93,
+      durationSec: 4,
+      createdAt: now,
+    })
+  );
+});
+
+
+
+

@@ -23,7 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -68,8 +71,10 @@ import com.example.R
 import com.example.audio.PartySoundEngine
 import com.example.data.GameType
 import com.example.data.PartyRoom
+import com.example.data.PlatformConfig
 import com.example.data.StageSceneMode
 import com.example.data.UserProfile
+import com.example.ui.components.ArcadeModeGrid
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LiveBadge
 import com.example.ui.components.NeonEqualizerBanner
@@ -88,8 +93,14 @@ import com.example.ui.theme.VictoryMint
 fun HomeScreen(
     profile: UserProfile,
     openRooms: List<PartyRoom>,
+    soundEnabled: Boolean,
+    platformConfig: PlatformConfig = PlatformConfig(),
+    onOpenAdmin: (() -> Unit)? = null,
+    onToggleSound: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
     onQuickPlay: (GameType) -> Unit,
-    onCreateRoom: (title: String, gameType: GameType) -> Unit,
+    onQuickMatch: (GameType?) -> Unit,
+    onCreateRoom: (title: String, gameType: GameType, maxPlayers: Int) -> Unit,
     onJoinRoom: (PartyRoom) -> Unit,
     onJoinByCode: (String) -> Unit,
     onOpenAvatar: () -> Unit,
@@ -101,7 +112,6 @@ fun HomeScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showCodeDialog by remember { mutableStateOf(false) }
     var preselectedGame by remember { mutableStateOf(GameType.LOUNGE) }
-    var soundEnabled by remember { mutableStateOf(PartySoundEngine.soundEnabled) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -150,9 +160,10 @@ fun HomeScreen(
                 ) {
                     IconButton(
                         onClick = {
-                            soundEnabled = !soundEnabled
-                            PartySoundEngine.soundEnabled = soundEnabled
-                            if (soundEnabled) PartySoundEngine.playTap()
+                            val next = !soundEnabled
+                            PartySoundEngine.soundEnabled = next
+                            onToggleSound(next)
+                            if (next) PartySoundEngine.playTap()
                         },
                         modifier = Modifier.testTag("home_sound_toggle")
                     ) {
@@ -162,8 +173,94 @@ fun HomeScreen(
                             tint = if (soundEnabled) NeonCyan else Color.Gray
                         )
                     }
+                    if (onOpenAdmin != null) {
+                        IconButton(
+                            onClick = {
+                                PartySoundEngine.playTap()
+                                onOpenAdmin()
+                            },
+                            modifier = Modifier.testTag("home_admin_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AdminPanelSettings,
+                                contentDescription = "Painel Administrativo",
+                                tint = ArcadeGold
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            PartySoundEngine.playTap()
+                            onOpenSettings()
+                        },
+                        modifier = Modifier.testTag("home_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Configurações",
+                            tint = Color.White
+                        )
+                    }
                     NeonStatPill(Icons.Rounded.MonetizationOn, "${profile.coins}", ArcadeGold)
                     NeonStatPill(Icons.Rounded.LocalFireDepartment, "${profile.streak}", NeonMagenta)
+                }
+            }
+        }
+
+        val showGlobalBanner = platformConfig.announcementBanner.isNotBlank() ||
+            platformConfig.effectiveXpMultiplier > 1 ||
+            platformConfig.maintenanceNotice.isNotBlank() ||
+            !platformConfig.roomsCreationEnabled
+
+        if (showGlobalBanner) {
+            item {
+                GlassCard(
+                    borderColor = ArcadeGold.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_global_announcement_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(ArcadeGold.copy(alpha = 0.18f), ElectricViolet.copy(alpha = 0.16f))
+                                )
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.Campaign, contentDescription = null, tint = ArcadeGold)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (platformConfig.effectiveXpMultiplier > 1) {
+                                    LiveBadge(text = "${platformConfig.effectiveXpMultiplier}x XP ATIVO", accent = VictoryMint)
+                                }
+                                if (!platformConfig.roomsCreationEnabled) {
+                                    LiveBadge(text = "SALAS PAUSADAS", accent = NeonMagenta)
+                                }
+                            }
+                            if (platformConfig.announcementBanner.isNotBlank()) {
+                                Text(
+                                    text = platformConfig.announcementBanner,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White
+                                )
+                            }
+                            if (platformConfig.maintenanceNotice.isNotBlank()) {
+                                Text(
+                                    text = platformConfig.maintenanceNotice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ArcadeGold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -210,7 +307,26 @@ fun HomeScreen(
                             color = Color.White.copy(alpha = 0.85f)
                         )
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    PartySoundEngine.playTap()
+                                    onQuickMatch(null)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = VictoryMint,
+                                    contentColor = NightVoid
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("home_quick_match_button")
+                            ) {
+                                Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Rápida", style = MaterialTheme.typography.labelLarge)
+                            }
                             Button(
                                 onClick = {
                                     preselectedGame = GameType.LOUNGE
@@ -221,26 +337,29 @@ fun HomeScreen(
                                     containerColor = NeonCyan,
                                     contentColor = NightVoid
                                 ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier.testTag("home_create_room_button")
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("home_create_room_button")
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.create_room), style = MaterialTheme.typography.labelLarge)
+                                Text("Criar", style = MaterialTheme.typography.labelLarge)
                             }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = NightSurface.copy(alpha = 0.85f),
                                 border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.65f)),
                                 modifier = Modifier
+                                    .height(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable { showCodeDialog = true }
                                     .testTag("home_join_code_button")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(Icons.Rounded.Key, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(16.dp))
                                     Text("Código", style = MaterialTheme.typography.labelLarge, color = Color.White)
@@ -250,6 +369,28 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // WePlay-style 2-Column Arcade Mode Grid
+        item {
+            SectionHeader(
+                title = "Modos de Festa",
+                subtitle = "Toque para jogar na hora ou entre direto numa sala",
+                trailing = {
+                    TextButton(onClick = onSeeAllRooms) {
+                        Text("Salas", color = NeonCyan)
+                    }
+                }
+            )
+        }
+
+        item {
+            ArcadeModeGrid(
+                openRooms = openRooms,
+                onQuickPlay = onQuickPlay,
+                onQuickMatch = { gameType -> onQuickMatch(gameType) },
+                onOpenStage3D = onOpenStage3D
+            )
         }
 
         // Daily Party Progression Card
@@ -755,9 +896,9 @@ fun HomeScreen(
         CreateRoomDialog(
             initialGame = preselectedGame,
             onDismiss = { showCreateDialog = false },
-            onConfirm = { title, game ->
+            onConfirm = { title, game, maxPlayers ->
                 showCreateDialog = false
-                onCreateRoom(title, game)
+                onCreateRoom(title, game, maxPlayers)
             }
         )
     }
@@ -867,10 +1008,11 @@ private fun GameShowcaseCard(
 fun CreateRoomDialog(
     initialGame: GameType,
     onDismiss: () -> Unit,
-    onConfirm: (title: String, gameType: GameType) -> Unit
+    onConfirm: (title: String, gameType: GameType, maxPlayers: Int) -> Unit
 ) {
     var title by remember { mutableStateOf("Festa Neon") }
     var selectedGame by remember { mutableStateOf(initialGame) }
+    var maxPlayers by remember { mutableStateOf(8) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -896,11 +1038,21 @@ fun CreateRoomDialog(
                         )
                     }
                 }
+                Text("Capacidade da sala:", style = MaterialTheme.typography.labelMedium, color = VictoryMint)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(4, 6, 8).forEach { cap ->
+                        FilterChip(
+                            selected = maxPlayers == cap,
+                            onClick = { maxPlayers = cap },
+                            label = { Text("$cap jog.") }
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(title, selectedGame) },
+                onClick = { onConfirm(title, selectedGame, maxPlayers) },
                 enabled = title.trim().length >= 2
             ) {
                 Text("Abrir Sala")

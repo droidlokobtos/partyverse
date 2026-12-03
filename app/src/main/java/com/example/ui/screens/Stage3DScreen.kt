@@ -91,6 +91,9 @@ fun Stage3DScreen(
     presets: List<StagePreset>,
     communityStages: List<CommunityStage>,
     initialSceneMode: StageSceneMode = StageSceneMode.AVATAR_3D,
+    defaultLightingTheme: StageLightingTheme = StageLightingTheme.NEON_CYBER,
+    defaultPedestalStyle: Int = 0,
+    defaultAutoRotate: Boolean = true,
     onSavePreset: (
         name: String,
         sceneMode: StageSceneMode,
@@ -117,15 +120,15 @@ fun Stage3DScreen(
     BackHandler { onBack() }
 
     var sceneMode by remember(initialSceneMode) { mutableStateOf(initialSceneMode) }
-    var lightingTheme by remember { mutableStateOf(StageLightingTheme.NEON_CYBER) }
-    var pedestalStyle by remember { mutableIntStateOf(0) }
+    var lightingTheme by remember { mutableStateOf(defaultLightingTheme) }
+    var pedestalStyle by remember { mutableIntStateOf(defaultPedestalStyle.coerceIn(0, 3)) }
     var previewAvatar by remember(profile.userId) { mutableStateOf(profile.toAvatarConfig()) }
     var previewLabel by remember { mutableStateOf<String?>(null) }
 
     var yawDeg by remember { mutableFloatStateOf(24f) }
     var pitchDeg by remember { mutableFloatStateOf(-14f) }
     var zoom by remember { mutableFloatStateOf(1.02f) }
-    var autoRotate by remember { mutableStateOf(true) }
+    var autoRotate by remember { mutableStateOf(defaultAutoRotate) }
 
     var activeCloudTab by remember { mutableIntStateOf(0) } // 0 = Meus Presets 3D, 1 = Galeria 3D
     var showSavePresetDialog by remember { mutableStateOf(false) }

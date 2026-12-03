@@ -40,7 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.OutlinedButton
 import com.example.data.LeaderboardEntry
 import com.example.data.MatchRecord
 import com.example.data.PartyGameContent
@@ -61,6 +64,8 @@ fun RankingScreen(
     profile: UserProfile,
     leaderboard: List<LeaderboardEntry>,
     matchHistory: List<MatchRecord>,
+    isPublicProfile: Boolean = true,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -123,6 +128,49 @@ fun RankingScreen(
         }
 
         if (selectedTab == 0) {
+            if (!isPublicProfile) {
+                item {
+                    GlassCard(
+                        borderColor = ArcadeGold.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = ArcadeGold,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Perfil oculto no Ranking Global",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "Outros jogadores não veem você no placar público.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onOpenSettings,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, ArcadeGold.copy(alpha = 0.6f)),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Settings, contentDescription = "Abrir configurações", tint = ArcadeGold, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
             if (leaderboard.isNotEmpty()) {
                 item {
                     TopPodiumCard(entries = leaderboard.take(3))

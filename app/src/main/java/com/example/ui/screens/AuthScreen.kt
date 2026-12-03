@@ -151,8 +151,8 @@ fun AuthScreen(
                 AuthFeatureRow(
                     icon = Icons.Rounded.Brush,
                     tint = NeonCyan,
-                    title = "4 Jogos de Festa Completos",
-                    subtitle = "Desenhe & Adivinhe, Quem é o Espião, Lobo Espacial e Duelo Relâmpago."
+                    title = "5 Jogos de Festa, Voz & Palco 3D",
+                    subtitle = "Desenhe & Adivinhe, Espião, Lobo Espacial, Quiz, Pegue o Mic e Palco 3D."
                 )
                 AuthFeatureRow(
                     icon = Icons.Rounded.Groups,

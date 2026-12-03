@@ -91,7 +91,8 @@ fun RoomsDirectoryScreen(
     roomsState: UiState<List<PartyRoom>>,
     currentUserId: String,
     onRetry: () -> Unit,
-    onCreateRoom: (title: String, gameType: GameType) -> Unit,
+    onQuickMatch: (GameType?) -> Unit,
+    onCreateRoom: (title: String, gameType: GameType, maxPlayers: Int) -> Unit,
     onJoinRoom: (PartyRoom) -> Unit,
     onJoinByCode: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -183,9 +184,26 @@ fun RoomsDirectoryScreen(
             }
         }
 
-        // Create Room & Join by Code Primary Actions
+        // Quick Match, Create Room & Join by Code Primary Actions
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        PartySoundEngine.playTap()
+                        onQuickMatch(selectedGameFilter)
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = VictoryMint, contentColor = NightVoid),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("rooms_quick_match_btn")
+                ) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Rápida", maxLines = 1)
+                }
                 Button(
                     onClick = {
                         PartySoundEngine.playTap()
@@ -193,14 +211,15 @@ fun RoomsDirectoryScreen(
                     },
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = NightVoid),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
                         .testTag("lounge_create_room_btn")
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Criar Sala")
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Criar", maxLines = 1)
                 }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -216,11 +235,11 @@ fun RoomsDirectoryScreen(
                         .testTag("lounge_join_code_btn")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(Icons.Rounded.Key, contentDescription = null, tint = NeonMagenta)
+                        Icon(Icons.Rounded.Key, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
                         Text("Código", style = MaterialTheme.typography.labelLarge, color = Color.White)
                     }
                 }
@@ -452,9 +471,9 @@ fun RoomsDirectoryScreen(
         CreateRoomDialog(
             initialGame = selectedGameFilter ?: GameType.LOUNGE,
             onDismiss = { showCreate = false },
-            onConfirm = { title, type ->
+            onConfirm = { title, type, maxPlayers ->
                 showCreate = false
-                onCreateRoom(title, type)
+                onCreateRoom(title, type, maxPlayers)
             }
         )
     }

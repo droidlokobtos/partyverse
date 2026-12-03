@@ -30,12 +30,14 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,10 +78,12 @@ import kotlin.random.Random
 fun ProfileAvatarScreen(
     profile: UserProfile,
     chestBanner: String?,
+    chestCostCoins: Long = 100L,
     onSave: (nickname: String, bio: String, avatar: AvatarConfig) -> Unit,
     onOpenChest: () -> Unit,
     onDismissChestBanner: () -> Unit,
     onOpenAvatar3D: () -> Unit,
+    onOpenSettings: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -141,32 +145,47 @@ fun ProfileAvatarScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = NeonCyan.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable {
-                                avatar = AvatarConfig(
-                                    skin = Random.nextInt(AvatarCatalog.skinTones.size),
-                                    hair = Random.nextInt(AvatarCatalog.hairNames.size),
-                                    hairColor = Random.nextInt(AvatarCatalog.hairColors.size),
-                                    eyes = Random.nextInt(AvatarCatalog.eyeNames.size),
-                                    accessory = Random.nextInt(AvatarCatalog.accessoryNames.size),
-                                    outfit = Random.nextInt(AvatarCatalog.outfitColors.size),
-                                    aura = Random.nextInt(AvatarCatalog.auraPalettes.size)
-                                )
-                            }
-                            .testTag("randomize_avatar_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("profile_settings_btn")
                         ) {
-                            Icon(Icons.Rounded.Casino, contentDescription = "Aleatório", tint = NeonCyan, modifier = Modifier.size(18.dp))
-                            Text("Aleatório", style = MaterialTheme.typography.labelMedium, color = NeonCyan)
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Configurações",
+                                tint = Color.White
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = NeonCyan.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
+                                    avatar = AvatarConfig(
+                                        skin = Random.nextInt(AvatarCatalog.skinTones.size),
+                                        hair = Random.nextInt(AvatarCatalog.hairNames.size),
+                                        hairColor = Random.nextInt(AvatarCatalog.hairColors.size),
+                                        eyes = Random.nextInt(AvatarCatalog.eyeNames.size),
+                                        accessory = Random.nextInt(AvatarCatalog.accessoryNames.size),
+                                        outfit = Random.nextInt(AvatarCatalog.outfitColors.size),
+                                        aura = Random.nextInt(AvatarCatalog.auraPalettes.size)
+                                    )
+                                }
+                                .testTag("randomize_avatar_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Casino, contentDescription = "Aleatório", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                Text("Aleatório", style = MaterialTheme.typography.labelMedium, color = NeonCyan)
+                            }
                         }
                     }
                 }
@@ -237,7 +256,7 @@ fun ProfileAvatarScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Baú Neon da Festa", style = MaterialTheme.typography.titleMedium, color = ArcadeGold)
                         Text(
-                            "Troque 100 moedas ganhas jogando por +XP bônus e um visual surpresa!",
+                            "Troque $chestCostCoins moedas ganhas jogando por +XP bônus e um visual surpresa!",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -248,7 +267,7 @@ fun ProfileAvatarScreen(
                             PartySoundEngine.playSuccess()
                             onOpenChest()
                         },
-                        enabled = profile.coins >= 100L,
+                        enabled = profile.coins >= chestCostCoins,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ArcadeGold,
@@ -260,7 +279,7 @@ fun ProfileAvatarScreen(
                     ) {
                         Icon(Icons.Rounded.MonetizationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("100", style = MaterialTheme.typography.labelLarge)
+                        Text("$chestCostCoins", style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 if (chestBanner != null) {

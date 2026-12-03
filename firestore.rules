@@ -28,6 +28,22 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          'email_verified' in request.auth.token &&
+          'email' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'wesleiwilliamemprego@gmail.com'
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNotBlocked() {
+      return isSignedIn() && !exists(/databases/$(database)/documents/blockedUsers/$(request.auth.uid));
+    }
+
     // --- ENTITY VALIDATION BLUEPRINTS ---
 
     function isValidAvatarFields(data) {
@@ -147,10 +163,95 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidPlatformConfig(data) {
+      return data.announcementBanner is string && data.announcementBanner.size() <= 140 &&
+             data.xpMultiplier is int && data.xpMultiplier >= 1 && data.xpMultiplier <= 2 &&
+             data.roomsCreationEnabled is bool &&
+             data.featuredGameType in ['LOUNGE', 'DRAW_GUESS', 'WHO_SPY', 'SPACE_WEREWOLF', 'SPEED_QUIZ', 'MIC_GRAB'] &&
+             data.maintenanceNotice is string && data.maintenanceNotice.size() <= 140 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.role == 'ADMIN' &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+             data.actorEmail is string && data.actorEmail.size() >= 1 && data.actorEmail.size() <= 120 &&
+             data.action in [
+               'UPDATE_CONFIG', 'CLOSE_ROOM', 'MODERATE_PLAYER', 'MODERATE_STAGE',
+               'GRANT_ADMIN', 'REVOKE_ADMIN', 'BLOCK_USER', 'UNBLOCK_USER',
+               'UPDATE_ECONOMY', 'ADJUST_COINS', 'CREATE_GIFT', 'UPDATE_GIFT', 'DELETE_GIFT'
+             ] &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 200 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBlockedUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+             data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 160 &&
+             data.blockedBy is string && data.blockedBy.size() >= 1 && data.blockedBy.size() <= 128 &&
+             data.blockedByEmail is string && data.blockedByEmail.size() >= 1 && data.blockedByEmail.size() <= 120 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidEconomyConfig(data) {
+      return data.starterCoins is int && data.starterCoins >= 0 && data.starterCoins <= 100000 &&
+             data.winCoinsReward is int && data.winCoinsReward >= 0 && data.winCoinsReward <= 10000 &&
+             data.participationCoinsReward is int && data.participationCoinsReward >= 0 && data.participationCoinsReward <= 10000 &&
+             data.chestCostCoins is int && data.chestCostCoins >= 10 && data.chestCostCoins <= 50000 &&
+             data.coinsMultiplier is int && data.coinsMultiplier >= 1 && data.coinsMultiplier <= 2 &&
+             data.giftXpBonusPct is int && data.giftXpBonusPct >= 0 && data.giftXpBonusPct <= 500 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGiftEffect(effectType) {
+      return effectType in ['SPARKLE_BURST', 'ROCKET_LAUNCH', 'NEON_FIREWORKS', 'HEART_RAIN', 'CROWN_HALO'];
+    }
+
+    function isValidVirtualGift(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 32 &&
+             data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16 &&
+             data.coinCost is int && data.coinCost >= 1 && data.coinCost <= 100000 &&
+             data.xpBonus is int && data.xpBonus >= 0 && data.xpBonus <= 10000 &&
+             isValidGiftEffect(data.effectType) &&
+             data.accentHex is int &&
+             data.durationSec is int && data.durationSec >= 2 && data.durationSec <= 10 &&
+             data.active is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGiftEvent(data) {
+      return data.roomId is string && isValidId(data.roomId) &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 30 &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 30 &&
+             data.giftId is string && data.giftId.size() >= 1 && data.giftId.size() <= 128 &&
+             data.giftName is string && data.giftName.size() >= 2 && data.giftName.size() <= 32 &&
+             data.giftEmoji is string && data.giftEmoji.size() >= 1 && data.giftEmoji.size() <= 16 &&
+             data.coinCost is int && data.coinCost >= 1 && data.coinCost <= 100000 &&
+             data.xpBonus is int && data.xpBonus >= 0 && data.xpBonus <= 10000 &&
+             isValidGiftEffect(data.effectType) &&
+             data.accentHex is int &&
+             data.durationSec is int && data.durationSec >= 2 && data.durationSec <= 10 &&
+             isValidTimestamp(data.createdAt);
+    }
+
     // --- 1. PRIVATE USER PROFILES & MATCH HISTORY ---
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
-      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
 
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
@@ -171,14 +272,22 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        isValidUserProfile(incoming()) &&
-                       request.auth.uid == userId &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'nickname', 'bio', 'coins', 'xp', 'level', 'wins', 'gamesPlayed', 'streak',
-                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
-                         'avatarOutfit', 'avatarAura', 'updatedAt'
-                       ]);
+                       (
+                         (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'nickname', 'bio', 'coins', 'xp', 'level', 'wins', 'gamesPlayed', 'streak',
+                             'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                             'avatarOutfit', 'avatarAura', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'updatedAt'])
+                         )
+                       );
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
 
@@ -234,8 +343,8 @@ service cloud.firestore {
     // --- 2. PUBLIC LEADERBOARD CARDS (NO PII) ---
     match /leaderboard/{userId} {
       allow get: if isSignedIn() && isValidId(userId) &&
-                    (existing().publicProfile == true || request.auth.uid == userId);
-      allow list: if isSignedIn() && existing().publicProfile == true;
+                    (existing().publicProfile == true || request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (existing().publicProfile == true || isAdmin());
 
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
@@ -256,14 +365,22 @@ service cloud.firestore {
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
                        isValidLeaderboardEntry(incoming()) &&
-                       request.auth.uid == userId &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'nickname', 'xp', 'level', 'wins', 'streak',
-                         'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
-                         'avatarOutfit', 'avatarAura', 'publicProfile', 'updatedAt'
-                       ]);
+                       (
+                         (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'nickname', 'xp', 'level', 'wins', 'streak',
+                             'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
+                             'avatarOutfit', 'avatarAura', 'publicProfile', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['publicProfile', 'updatedAt'])
+                         )
+                       );
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
@@ -271,11 +388,11 @@ service cloud.firestore {
     // --- 3. LIVE MULTIPLAYER PARTY ROOMS ---
     match /rooms/{roomId} {
       allow get: if isSignedIn() && isValidId(roomId) &&
-                    (existing().openLobby == true || request.auth.uid in existing().memberUids);
+                    (existing().openLobby == true || request.auth.uid in existing().memberUids || isAdmin());
       allow list: if isSignedIn() &&
-                     (existing().openLobby == true || request.auth.uid in existing().memberUids);
+                     (existing().openLobby == true || request.auth.uid in existing().memberUids || isAdmin());
 
-      allow create: if isSignedIn() &&
+      allow create: if isNotBlocked() &&
                        isValidId(roomId) &&
                        incoming().hostId == request.auth.uid &&
                        request.auth.uid in incoming().memberUids &&
@@ -311,10 +428,18 @@ service cloud.firestore {
                              'status', 'gameType', 'roundNumber', 'currentDrawerId',
                              'currentPromptHint', 'activeSeats', 'memberUids', 'updatedAt'
                            ])
+                         ) ||
+                         // Action 3: Admin moderation (pause/close/banner room)
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'openLobby', 'currentPromptHint', 'updatedAt'
+                           ])
                          )
                        );
 
-      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(roomId) &&
+                       (existing().hostId == request.auth.uid || isAdmin());
 
       // Room Messages subcollection
       match /messages/{messageId} {
@@ -323,7 +448,7 @@ service cloud.firestore {
         allow list: if isSignedIn() &&
                        existing().roomId == roomId && existing().visibleToRoom == true;
 
-        allow create: if isSignedIn() &&
+        allow create: if isNotBlocked() &&
                          isValidId(roomId) &&
                          isValidId(messageId) &&
                          incoming().senderId == request.auth.uid &&
@@ -369,15 +494,44 @@ service cloud.firestore {
                            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
                          );
       }
+
+      // Live Gift Effects subcollection
+      match /giftEvents/{eventId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(eventId) &&
+                      existing().roomId == roomId;
+        allow list: if isSignedIn() && existing().roomId == roomId;
+
+        allow create: if isNotBlocked() &&
+                         isValidId(roomId) &&
+                         isValidId(eventId) &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().roomId == roomId &&
+                         incoming().keys().hasAll([
+                           'roomId', 'senderId', 'senderName', 'recipientName',
+                           'giftId', 'giftName', 'giftEmoji', 'coinCost', 'xpBonus',
+                           'effectType', 'accentHex', 'durationSec', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'roomId', 'senderId', 'senderName', 'recipientName',
+                           'giftId', 'giftName', 'giftEmoji', 'coinCost', 'xpBonus',
+                           'effectType', 'accentHex', 'durationSec', 'createdAt'
+                         ]) &&
+                         isValidGiftEvent(incoming()) &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(eventId) &&
+                         (existing().senderId == request.auth.uid || isAdmin());
+      }
     }
 
     // --- 4. PUBLIC 3D COMMUNITY STAGE SHOWCASES ---
     match /communityStages/{stageId} {
       allow get: if isSignedIn() && isValidId(stageId) &&
-                    (existing().publicShowcase == true || existing().authorId == request.auth.uid);
-      allow list: if isSignedIn() && existing().publicShowcase == true;
+                    (existing().publicShowcase == true || existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().publicShowcase == true || isAdmin());
 
-      allow create: if isSignedIn() &&
+      allow create: if isNotBlocked() &&
                        isValidId(stageId) &&
                        incoming().authorId == request.auth.uid &&
                        incoming().cheersCount == 0 &&
@@ -411,10 +565,146 @@ service cloud.firestore {
                            existing().publicShowcase == true &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['cheersCount', 'updatedAt']) &&
                            incoming().cheersCount == existing().cheersCount + 1
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['publicShowcase', 'updatedAt'])
                          )
                        );
 
-      allow delete: if isSignedIn() && isValidId(stageId) && existing().authorId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(stageId) &&
+                       (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // --- 5. ADMIN PLATFORM CONFIGURATION & GOVERNANCE ---
+    match /platformConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+                               configId == 'global' &&
+                               incoming().updatedBy == request.auth.uid &&
+                               incoming().keys().hasAll([
+                                 'announcementBanner', 'xpMultiplier', 'roomsCreationEnabled',
+                                 'featuredGameType', 'maintenanceNotice', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'announcementBanner', 'xpMultiplier', 'roomsCreationEnabled',
+                                 'featuredGameType', 'maintenanceNotice', 'updatedBy', 'updatedAt'
+                               ]) &&
+                               isValidPlatformConfig(incoming());
+
+      allow delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+                               isValidId(userId) &&
+                               incoming().userId == userId &&
+                               incoming().grantedBy == request.auth.uid &&
+                               incoming().keys().hasAll([
+                                 'userId', 'email', 'role', 'grantedBy', 'createdAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'userId', 'email', 'role', 'grantedBy', 'createdAt'
+                               ]) &&
+                               isValidAdminMember(incoming());
+
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    match /adminLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(logId) &&
+                       incoming().actorId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'actorId', 'actorEmail', 'action', 'targetId', 'details', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'actorId', 'actorEmail', 'action', 'targetId', 'details', 'createdAt'
+                       ]) &&
+                       isValidAdminAuditLog(incoming());
+
+      allow update, delete: if false;
+    }
+
+    match /blockedUsers/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+                               isValidId(userId) &&
+                               userId != request.auth.uid &&
+                               incoming().userId == userId &&
+                               incoming().blockedBy == request.auth.uid &&
+                               incoming().keys().hasAll([
+                                 'userId', 'nickname', 'reason', 'blockedBy', 'blockedByEmail', 'createdAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'userId', 'nickname', 'reason', 'blockedBy', 'blockedByEmail', 'createdAt'
+                               ]) &&
+                               isValidBlockedUser(incoming());
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- 6. COIN ECONOMY & VIRTUAL GIFT CATALOG ---
+    match /economyConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+                               configId == 'global' &&
+                               incoming().updatedBy == request.auth.uid &&
+                               incoming().keys().hasAll([
+                                 'starterCoins', 'winCoinsReward', 'participationCoinsReward',
+                                 'chestCostCoins', 'coinsMultiplier', 'giftXpBonusPct',
+                                 'updatedBy', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'starterCoins', 'winCoinsReward', 'participationCoinsReward',
+                                 'chestCostCoins', 'coinsMultiplier', 'giftXpBonusPct',
+                                 'updatedBy', 'updatedAt'
+                               ]) &&
+                               isValidEconomyConfig(incoming());
+
+      allow delete: if false;
+    }
+
+    match /gifts/{giftId} {
+      allow get: if isSignedIn() && isValidId(giftId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(giftId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'name', 'emoji', 'coinCost', 'xpBonus', 'effectType',
+                         'accentHex', 'durationSec', 'active', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'emoji', 'coinCost', 'xpBonus', 'effectType',
+                         'accentHex', 'durationSec', 'active', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidVirtualGift(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(giftId) &&
+                       isValidVirtualGift(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'emoji', 'coinCost', 'xpBonus', 'effectType',
+                         'accentHex', 'durationSec', 'active', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(giftId);
     }
   }
 }
