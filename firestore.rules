@@ -33,7 +33,7 @@ service cloud.firestore {
              data.keys().hasOnly(['callerId', 'calleeId', 'sessionId', 'offer', 'answer', 'createdAt', 'updatedAt']) &&
              data.callerId is string && data.callerId.size() >= 1 && data.callerId.size() <= 128 &&
              data.calleeId is string && data.calleeId.size() >= 1 && data.calleeId.size() <= 128 &&
-             data.callerId < data.calleeId &&
+             data.callerId != data.calleeId &&
              data.sessionId is string && data.sessionId.size() >= 16 && data.sessionId.size() <= 64 &&
              (data.offer == null || (data.offer is map && data.offer.type == 'offer' && data.offer.sdp is string && data.offer.sdp.size() <= 20000)) &&
              (data.answer == null || (data.answer is map && data.answer.type == 'answer' && data.answer.sdp is string && data.answer.sdp.size() <= 20000)) &&
@@ -462,8 +462,13 @@ service cloud.firestore {
                          incoming().sessionId == existing().sessionId &&
                          (
                            (request.auth.uid == existing().callerId &&
-                             incoming().diff(existing()).affectedKeys().hasOnly(['offer', 'updatedAt']) &&
-                             incoming().answer == existing().answer) ||
+                             (
+                               (incoming().diff(existing()).affectedKeys().hasOnly(['offer', 'updatedAt']) &&
+                                 incoming().answer == existing().answer &&
+                                 incoming().sessionId == existing().sessionId) ||
+                               (incoming().diff(existing()).affectedKeys().hasOnly(['sessionId', 'offer', 'answer', 'createdAt', 'updatedAt']) &&
+                                 incoming().offer == null && incoming().answer == null)
+                             )) ||
                            (request.auth.uid == existing().calleeId &&
                              incoming().diff(existing()).affectedKeys().hasOnly(['answer', 'updatedAt']) &&
                              incoming().offer == existing().offer)
@@ -480,8 +485,7 @@ service cloud.firestore {
                            incoming().sessionId == parentCall().sessionId &&
                            isValidVoiceCandidate(incoming());
           allow get, list: if isSignedIn() &&
-                              request.auth.uid == parentCall().calleeId &&
-                              existing().senderId == parentCall().callerId;
+                              request.auth.uid == parentCall().calleeId;
           allow update, delete: if false;
         }
 
@@ -494,8 +498,7 @@ service cloud.firestore {
                            incoming().sessionId == parentCall().sessionId &&
                            isValidVoiceCandidate(incoming());
           allow get, list: if isSignedIn() &&
-                              request.auth.uid == parentCall().callerId &&
-                              existing().senderId == parentCall().calleeId;
+                              request.auth.uid == parentCall().callerId;
           allow update, delete: if false;
         }
       }
