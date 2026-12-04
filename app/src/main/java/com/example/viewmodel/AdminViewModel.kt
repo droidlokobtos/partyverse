@@ -18,6 +18,7 @@ import com.example.data.PartyRoom
 import com.example.data.PlatformConfig
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.data.UserRole
 import com.example.data.VirtualGift
 import com.example.data.buildAdminUserRows
 import com.example.data.isPrimaryAdminEmail
@@ -47,13 +48,26 @@ class AdminViewModel(
 
     private val isPrimaryAdmin: Boolean = isPrimaryAdminEmail(userEmail, isEmailVerified)
 
-    private val hasDelegatedAdminDoc: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
+    private val delegatedAdminMember: StateFlow<AdminMember?> = repository.observeCurrentAdminMember(currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
 
-    val isAdmin: StateFlow<Boolean> = combine(
+    val currentUserRole: StateFlow<UserRole> = combine(
         flowOf(isPrimaryAdmin),
-        hasDelegatedAdminDoc
-    ) { primary, delegated -> primary || delegated }
+        delegatedAdminMember
+    ) { primary, member ->
+        when {
+            primary -> UserRole.SUPER_ADMIN
+            member != null -> member.parsedRole
+            else -> UserRole.USER
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        if (isPrimaryAdmin) UserRole.SUPER_ADMIN else UserRole.USER
+    )
+
+    val isAdmin: StateFlow<Boolean> = currentUserRole
+        .map { it.canAccessAdminPanel }
         .stateIn(viewModelScope, SharingStarted.Eagerly, isPrimaryAdmin)
 
     val platformConfig: StateFlow<PlatformConfig> = repository.observePlatformConfig(currentUserId)
@@ -62,53 +76,63 @@ class AdminViewModel(
     val economyConfig: StateFlow<EconomyConfig> = repository.observeEconomyConfig(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), EconomyConfig())
 
-    val adminGifts: StateFlow<UiState<List<VirtualGift>>> = adminGatedStream {
+    // Gifts unfiltered collection requires ADMIN+ in Firestore rules
+    val adminGifts: StateFlow<UiState<List<VirtualGift>>> = roleGatedStream(UserRole.ADMIN) {
         repository.observeAdminGifts(currentUserId)
     }
 
-    val coinTransactions: StateFlow<UiState<List<CoinTransaction>>> = adminGatedStream {
+    val coinTransactions: StateFlow<UiState<List<CoinTransaction>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeAdminCoinTransactions(currentUserId)
     }
 
-    val adminRooms: StateFlow<UiState<List<PartyRoom>>> = adminGatedStream {
+    val adminRooms: StateFlow<UiState<List<PartyRoom>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeAdminRooms(currentUserId)
     }
 
-    val adminUsers: StateFlow<UiState<List<UserProfile>>> = adminGatedStream {
+    val adminUsers: StateFlow<UiState<List<UserProfile>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeAdminUsers(currentUserId)
     }
 
-    val adminLeaderboard: StateFlow<UiState<List<LeaderboardEntry>>> = adminGatedStream {
+    val adminLeaderboard: StateFlow<UiState<List<LeaderboardEntry>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeAdminLeaderboard(currentUserId)
     }
 
-    val blockedUsers: StateFlow<UiState<List<BlockedUser>>> = adminGatedStream {
+    val blockedUsers: StateFlow<UiState<List<BlockedUser>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeBlockedUsers(currentUserId)
     }
 
-    val adminStages: StateFlow<UiState<List<CommunityStage>>> = adminGatedStream {
+    val adminStages: StateFlow<UiState<List<CommunityStage>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeAdminCommunityStages(currentUserId)
     }
 
-    val adminMembers: StateFlow<UiState<List<AdminMember>>> = adminGatedStream {
+    val adminMembers: StateFlow<UiState<List<AdminMember>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeAdmins(currentUserId)
     }
 
-    val adminLogs: StateFlow<UiState<List<AdminAuditLog>>> = adminGatedStream {
+    val adminLogs: StateFlow<UiState<List<AdminAuditLog>>> = roleGatedStream(UserRole.MODERATOR) {
         repository.observeAdminLogs(currentUserId)
     }
 
-    val adminUserRows: StateFlow<List<AdminUserRow>> = combine(
+    private val adminUserStreamsCombined = combine(
         adminUsers,
         adminLeaderboard,
         blockedUsers,
         adminMembers
     ) { usersState, lbState, blockedState, adminsState ->
+        AdminUsersRawBundle(usersState, lbState, blockedState, adminsState)
+    }
+
+    val adminUserRows: StateFlow<List<AdminUserRow>> = combine(
+        adminUserStreamsCombined,
+        currentUserRole
+    ) { bundle, myRole ->
         buildAdminUserRows(
-            users = (usersState as? UiState.Success)?.data ?: emptyList(),
-            leaderboard = (lbState as? UiState.Success)?.data ?: emptyList(),
-            blockedUsers = (blockedState as? UiState.Success)?.data ?: emptyList(),
-            admins = (adminsState as? UiState.Success)?.data ?: emptyList()
+            users = (bundle.usersState as? UiState.Success)?.data ?: emptyList(),
+            leaderboard = (bundle.lbState as? UiState.Success)?.data ?: emptyList(),
+            blockedUsers = (bundle.blockedState as? UiState.Success)?.data ?: emptyList(),
+            admins = (bundle.adminsState as? UiState.Success)?.data ?: emptyList(),
+            currentUserId = currentUserId,
+            currentUserRole = myRole
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
@@ -118,10 +142,13 @@ class AdminViewModel(
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
-    private fun <T> adminGatedStream(factory: () -> Flow<List<T>>): StateFlow<UiState<List<T>>> {
-        return isAdmin
-            .flatMapLatest { allowed ->
-                if (!allowed) {
+    private fun <T> roleGatedStream(
+        requiredRole: UserRole,
+        factory: () -> Flow<List<T>>
+    ): StateFlow<UiState<List<T>>> {
+        return currentUserRole
+            .flatMapLatest { role ->
+                if (!role.isAtLeast(requiredRole)) {
                     flowOf(UiState.Success(emptyList()))
                 } else {
                     factory()
@@ -142,6 +169,34 @@ class AdminViewModel(
 
     private fun actorEmailOrId(): String = userEmail?.takeIf { it.isNotBlank() } ?: currentUserId
 
+    private fun requireRole(required: UserRole, actionLabel: String): Boolean {
+        val role = currentUserRole.value
+        if (!role.isAtLeast(required)) {
+            _feedbackMessage.value =
+                "Nível ${required.label} necessário para $actionLabel (seu nível: ${role.label})."
+            return false
+        }
+        return true
+    }
+
+    private fun requireCanModerate(user: AdminUserRow): Boolean {
+        val myRole = currentUserRole.value
+        if (!myRole.canModerateContent) {
+            _feedbackMessage.value = "Acesso restrito para moderação."
+            return false
+        }
+        if (user.userId == currentUserId) {
+            _feedbackMessage.value = "Você não pode aplicar moderação à sua própria conta."
+            return false
+        }
+        if (!myRole.canModerateTarget(user.role)) {
+            _feedbackMessage.value =
+                "Seu nível (${myRole.label}) não permite moderar uma conta ${user.role.label}."
+            return false
+        }
+        return true
+    }
+
     fun saveGlobalConfig(
         announcementBanner: String,
         xpMultiplier: Int,
@@ -149,7 +204,7 @@ class AdminViewModel(
         featuredGameType: GameType,
         maintenanceNotice: String
     ) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.ADMIN, "editar a configuração global")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.savePlatformConfig(
@@ -169,7 +224,7 @@ class AdminViewModel(
     }
 
     fun closeRoom(room: PartyRoom) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.MODERATOR, "encerrar salas")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.adminCloseRoom(room.id, room.title, actorEmailOrId())
@@ -182,7 +237,7 @@ class AdminViewModel(
     }
 
     fun blockUser(user: AdminUserRow, reason: String) {
-        if (!isAdmin.value) return
+        if (!requireCanModerate(user)) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.adminBlockUser(
@@ -200,7 +255,7 @@ class AdminViewModel(
     }
 
     fun unblockUser(user: AdminUserRow) {
-        if (!isAdmin.value) return
+        if (!requireCanModerate(user)) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.adminUnblockUser(
@@ -217,7 +272,7 @@ class AdminViewModel(
     }
 
     fun toggleUserRankingVisibility(user: AdminUserRow) {
-        if (!isAdmin.value) return
+        if (!requireCanModerate(user)) return
         val currentVisible = user.publicLeaderboard ?: return
         viewModelScope.launch {
             _busyAction.value = true
@@ -240,7 +295,7 @@ class AdminViewModel(
     }
 
     fun toggleStageVisibility(stage: CommunityStage) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.MODERATOR, "moderar palcos 3D")) return
         viewModelScope.launch {
             _busyAction.value = true
             val nextVisible = !stage.publicShowcase
@@ -262,7 +317,7 @@ class AdminViewModel(
     }
 
     fun deleteStage(stage: CommunityStage) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.MODERATOR, "excluir palcos 3D")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.adminDeleteStage(
@@ -278,28 +333,68 @@ class AdminViewModel(
         }
     }
 
-    fun grantCoAdmin(targetUid: String, targetEmail: String) {
-        if (!isAdmin.value) return
+    fun grantCoAdmin(targetUid: String, targetEmail: String, role: UserRole = UserRole.ADMIN) {
+        if (!requireRole(UserRole.SUPER_ADMIN, "gerenciar níveis de permissão")) return
         viewModelScope.launch {
             _busyAction.value = true
-            val result = repository.grantAdmin(targetUid, targetEmail, actorEmailOrId())
+            val result = repository.grantAdmin(
+                targetUserId = targetUid,
+                email = targetEmail,
+                role = role,
+                actorEmail = actorEmailOrId()
+            )
             _busyAction.value = false
             _feedbackMessage.value = result.fold(
-                onSuccess = { "Co-admin adicionado com sucesso!" },
-                onFailure = { err -> err.message ?: "Não foi possível adicionar co-admin." }
+                onSuccess = { "Permissão ${role.label} atribuída com sucesso!" },
+                onFailure = { err -> err.message ?: "Não foi possível atribuir permissão." }
             )
         }
     }
 
     fun revokeCoAdmin(member: AdminMember) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.SUPER_ADMIN, "revogar níveis de permissão")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.revokeAdmin(member.userId, member.email, actorEmailOrId())
             _busyAction.value = false
             _feedbackMessage.value = result.fold(
-                onSuccess = { "Acesso admin de ${member.email} revogado." },
-                onFailure = { err -> err.message ?: "Não foi possível revogar acesso." }
+                onSuccess = { "Permissão de ${member.email} revogada (voltou a Jogador)." },
+                onFailure = { err -> err.message ?: "Não foi possível revogar permissão." }
+            )
+        }
+    }
+
+    fun assignUserRole(user: AdminUserRow, targetRole: UserRole, emailInput: String = "") {
+        if (!requireRole(UserRole.SUPER_ADMIN, "alterar níveis de permissão")) return
+        if (user.userId == currentUserId) {
+            _feedbackMessage.value = "Você não pode alterar seu próprio nível de acesso."
+            return
+        }
+        val existingMember = (adminMembers.value as? UiState.Success)?.data
+            ?.firstOrNull { it.userId == user.userId }
+        viewModelScope.launch {
+            _busyAction.value = true
+            val result = if (targetRole == UserRole.USER) {
+                repository.revokeAdmin(
+                    targetUserId = user.userId,
+                    targetEmail = existingMember?.email ?: user.nickname,
+                    actorEmail = actorEmailOrId()
+                )
+            } else {
+                val resolvedEmail = emailInput.trim().takeIf { it.contains("@") }
+                    ?: existingMember?.email?.takeIf { it.contains("@") }
+                    ?: "${user.userId.take(12)}@partyverse.staff"
+                repository.grantAdmin(
+                    targetUserId = user.userId,
+                    email = resolvedEmail,
+                    role = targetRole,
+                    actorEmail = actorEmailOrId()
+                )
+            }
+            _busyAction.value = false
+            _feedbackMessage.value = result.fold(
+                onSuccess = { "Nível de ${user.nickname} atualizado para ${targetRole.label}." },
+                onFailure = { err -> err.message ?: "Erro ao atualizar nível de permissão." }
             )
         }
     }
@@ -312,7 +407,7 @@ class AdminViewModel(
         coinsMultiplier: Int,
         giftXpBonusPct: Int
     ) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.ADMIN, "editar a economia de moedas")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.saveEconomyConfig(
@@ -333,7 +428,7 @@ class AdminViewModel(
     }
 
     fun adjustUserCoins(user: AdminUserRow, delta: Long, reason: String) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.ADMIN, "ajustar saldo de moedas")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.adminAdjustUserCoins(
@@ -363,7 +458,7 @@ class AdminViewModel(
         durationSec: Int,
         active: Boolean
     ) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.ADMIN, "gerenciar o catálogo de presentes")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.saveGift(
@@ -389,7 +484,7 @@ class AdminViewModel(
     }
 
     fun toggleGiftActive(gift: VirtualGift) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.ADMIN, "ativar ou pausar presentes")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.toggleGiftActive(gift, actorEmailOrId())
@@ -404,7 +499,7 @@ class AdminViewModel(
     }
 
     fun deleteGift(gift: VirtualGift) {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.ADMIN, "excluir presentes")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.deleteGift(gift, actorEmailOrId())
@@ -417,7 +512,7 @@ class AdminViewModel(
     }
 
     fun seedDefaultGifts() {
-        if (!isAdmin.value) return
+        if (!requireRole(UserRole.ADMIN, "popular o catálogo de presentes")) return
         viewModelScope.launch {
             _busyAction.value = true
             val result = repository.seedDefaultGifts(actorEmailOrId())
@@ -436,6 +531,13 @@ class AdminViewModel(
         if (firestoreError == null && error is CancellationException) throw error
         return firestoreError ?: error
     }
+
+    private data class AdminUsersRawBundle(
+        val usersState: UiState<List<UserProfile>>,
+        val lbState: UiState<List<LeaderboardEntry>>,
+        val blockedState: UiState<List<BlockedUser>>,
+        val adminsState: UiState<List<AdminMember>>
+    )
 
     private companion object {
         const val TAG = "AdminVM"

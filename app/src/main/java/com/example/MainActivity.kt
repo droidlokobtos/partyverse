@@ -229,6 +229,7 @@ private fun PartyAppShell(
     val chestBanner by mainViewModel.lastChestBanner.collectAsStateWithLifecycle()
 
     val isAdmin by adminViewModel.isAdmin.collectAsStateWithLifecycle()
+    val currentAdminRole by adminViewModel.currentUserRole.collectAsStateWithLifecycle()
     val adminEconomyConfig by adminViewModel.economyConfig.collectAsStateWithLifecycle()
     val adminGiftsState by adminViewModel.adminGifts.collectAsStateWithLifecycle()
     val adminCoinTransactionsState by adminViewModel.coinTransactions.collectAsStateWithLifecycle()
@@ -542,6 +543,7 @@ private fun PartyAppShell(
                             is ActiveOverlay.AdminPanel -> {
                                 AdminPanelScreen(
                                     isAdmin = isAdmin,
+                                    currentUserRole = currentAdminRole,
                                     currentUserId = currentUserId,
                                     actorEmail = userEmail,
                                     platformConfig = platformConfig,
@@ -576,8 +578,11 @@ private fun PartyAppShell(
                                     onToggleUserRankingVisibility = { user -> adminViewModel.toggleUserRankingVisibility(user) },
                                     onToggleStageVisibility = { stage -> adminViewModel.toggleStageVisibility(stage) },
                                     onDeleteStage = { stage -> adminViewModel.deleteStage(stage) },
-                                    onGrantCoAdmin = { uid, email -> adminViewModel.grantCoAdmin(uid, email) },
+                                    onGrantCoAdmin = { uid, email, role -> adminViewModel.grantCoAdmin(uid, email, role) },
                                     onRevokeCoAdmin = { member -> adminViewModel.revokeCoAdmin(member) },
+                                    onAssignUserRole = { user, targetRole, emailInput ->
+                                        adminViewModel.assignUserRole(user, targetRole, emailInput)
+                                    },
                                     onBack = { activeOverlay = ActiveOverlay.None }
                                 )
                             }

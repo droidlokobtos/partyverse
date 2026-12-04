@@ -918,3 +918,248 @@ test("CoinTransaction ledger: user gameplay entries, admin adjustments, cross-us
     aliceDb.collection("coinTransactions").doc("tx_match_1").delete()
   );
 });
+
+test("RBAC permission tiers (USER, MODERATOR, ADMIN, SUPER_ADMIN): strict role boundaries & anti-escalation", async () => {
+  const OWNER_UID = "owner_super_uid";
+  const OWNER_EMAIL = "wesleiwilliamemprego@gmail.com";
+  const MOD_UID = "mod_user_uid";
+  const STAFF_ADMIN_UID = "staff_admin_uid";
+  const PROMOTED_SUPER_UID = "promoted_super_uid";
+  const PLAYER_UID = "regular_player_uid";
+  const now = new Date(Date.now() - 2000);
+
+  const ownerDb = testEnv
+    .authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true })
+    .firestore();
+  const modDb = testEnv
+    .authenticatedContext(MOD_UID, { email: "mod@example.com", email_verified: true })
+    .firestore();
+  const staffAdminDb = testEnv
+    .authenticatedContext(STAFF_ADMIN_UID, { email: "admin@example.com", email_verified: true })
+    .firestore();
+  const promotedSuperDb = testEnv
+    .authenticatedContext(PROMOTED_SUPER_UID, { email: "super2@example.com", email_verified: true })
+    .firestore();
+  const playerDb = testEnv
+    .authenticatedContext(PLAYER_UID, { email: "player@example.com", email_verified: true })
+    .firestore();
+
+  // 1. Player cannot self-escalate role on create or update
+  await assertFails(
+    playerDb.collection("users").doc(PLAYER_UID).set({
+      ...validProfilePayload(PLAYER_UID, now),
+      role: "ADMIN",
+    })
+  );
+  await assertSucceeds(
+    playerDb.collection("users").doc(PLAYER_UID).set({
+      ...validProfilePayload(PLAYER_UID, now),
+      role: "USER",
+    })
+  );
+  await assertFails(
+    playerDb.collection("users").doc(PLAYER_UID).update({
+      role: "SUPER_ADMIN",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Create profiles for mod, admin, super
+  await assertSucceeds(modDb.collection("users").doc(MOD_UID).set({ ...validProfilePayload(MOD_UID, now), role: "USER" }));
+  await assertSucceeds(staffAdminDb.collection("users").doc(STAFF_ADMIN_UID).set({ ...validProfilePayload(STAFF_ADMIN_UID, now), role: "USER" }));
+  await assertSucceeds(promotedSuperDb.collection("users").doc(PROMOTED_SUPER_UID).set({ ...validProfilePayload(PROMOTED_SUPER_UID, now), role: "USER" }));
+
+  // 2. SuperAdmin owner assigns MODERATOR, ADMIN, and SUPER_ADMIN roles and mirrors UserProfile.role
+  await assertSucceeds(
+    ownerDb.collection("admins").doc(MOD_UID).set({
+      userId: MOD_UID,
+      email: "mod@example.com",
+      role: "MODERATOR",
+      grantedBy: OWNER_UID,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    ownerDb.collection("users").doc(MOD_UID).update({ role: "MODERATOR", updatedAt: new Date(Date.now() - 500) })
+  );
+  await assertSucceeds(
+    ownerDb.collection("admins").doc(STAFF_ADMIN_UID).set({
+      userId: STAFF_ADMIN_UID,
+      email: "admin@example.com",
+      role: "ADMIN",
+      grantedBy: OWNER_UID,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    ownerDb.collection("users").doc(STAFF_ADMIN_UID).update({ role: "ADMIN", updatedAt: new Date(Date.now() - 500) })
+  );
+  await assertSucceeds(
+    ownerDb.collection("admins").doc(PROMOTED_SUPER_UID).set({
+      userId: PROMOTED_SUPER_UID,
+      email: "super2@example.com",
+      role: "SUPER_ADMIN",
+      grantedBy: OWNER_UID,
+      createdAt: now,
+    })
+  );
+
+  // 3. MODERATOR permissions: can read dashboard collections, moderate normal players & rooms, write moderation logs
+  await assertSucceeds(modDb.collection("users").get());
+  await assertSucceeds(modDb.collection("adminLogs").get());
+  await assertSucceeds(modDb.collection("coinTransactions").get());
+  await assertSucceeds(
+    modDb.collection("blockedUsers").doc(PLAYER_UID).set({
+      userId: PLAYER_UID,
+      nickname: "PlayerOne",
+      reason: "Spam na sala",
+      blockedBy: MOD_UID,
+      blockedByEmail: "mod@example.com",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    modDb.collection("adminLogs").doc("mod_log_1").set({
+      actorId: MOD_UID,
+      actorEmail: "mod@example.com",
+      action: "BLOCK_USER",
+      targetId: PLAYER_UID,
+      details: "Bloqueou PlayerOne por spam",
+      createdAt: now,
+    })
+  );
+
+  // MODERATOR restrictions: cannot block ADMIN/SUPER_ADMIN, manage config/economy/gifts/coins, or manage roles
+  await assertFails(
+    modDb.collection("blockedUsers").doc(STAFF_ADMIN_UID).set({
+      userId: STAFF_ADMIN_UID,
+      nickname: "StaffAdmin",
+      reason: "Tentativa indevida",
+      blockedBy: MOD_UID,
+      blockedByEmail: "mod@example.com",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    modDb.collection("platformConfig").doc("global").set({
+      announcementBanner: "Mod hack",
+      xpMultiplier: 2,
+      roomsCreationEnabled: true,
+      featuredGameType: "LOUNGE",
+      maintenanceNotice: "",
+      updatedBy: MOD_UID,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    modDb.collection("economyConfig").doc("global").set({
+      starterCoins: 9999,
+      winCoinsReward: 100,
+      participationCoinsReward: 50,
+      chestCostCoins: 100,
+      coinsMultiplier: 2,
+      giftXpBonusPct: 10,
+      updatedBy: MOD_UID,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    modDb.collection("users").doc(PLAYER_UID).update({
+      coins: 5000,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    modDb.collection("admins").doc(PLAYER_UID).set({
+      userId: PLAYER_UID,
+      email: "player@example.com",
+      role: "MODERATOR",
+      grantedBy: MOD_UID,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    modDb.collection("adminLogs").doc("mod_fake_grant").set({
+      actorId: MOD_UID,
+      actorEmail: "mod@example.com",
+      action: "GRANT_ADMIN",
+      targetId: PLAYER_UID,
+      details: "Tentativa indevida",
+      createdAt: now,
+    })
+  );
+
+  // 4. ADMIN permissions: can manage economy, gifts, coins, config, and moderate a MODERATOR; CANNOT manage roles or block SUPER_ADMIN
+  await assertSucceeds(
+    staffAdminDb.collection("economyConfig").doc("global").set({
+      starterCoins: 350,
+      winCoinsReward: 70,
+      participationCoinsReward: 30,
+      chestCostCoins: 100,
+      coinsMultiplier: 1,
+      giftXpBonusPct: 20,
+      updatedBy: STAFF_ADMIN_UID,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    staffAdminDb.collection("users").doc(PLAYER_UID).update({
+      coins: 1200,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertSucceeds(
+    staffAdminDb.collection("blockedUsers").doc(MOD_UID).set({
+      userId: MOD_UID,
+      nickname: "ModUser",
+      reason: "Suspensão temporária",
+      blockedBy: STAFF_ADMIN_UID,
+      blockedByEmail: "admin@example.com",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    staffAdminDb.collection("blockedUsers").doc(PROMOTED_SUPER_UID).set({
+      userId: PROMOTED_SUPER_UID,
+      nickname: "SuperTwo",
+      reason: "Não permitido",
+      blockedBy: STAFF_ADMIN_UID,
+      blockedByEmail: "admin@example.com",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    staffAdminDb.collection("admins").doc(PLAYER_UID).set({
+      userId: PLAYER_UID,
+      email: "player@example.com",
+      role: "MODERATOR",
+      grantedBy: STAFF_ADMIN_UID,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    staffAdminDb.collection("users").doc(PLAYER_UID).update({
+      role: "ADMIN",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // 5. Delegated SUPER_ADMIN can manage /admins and update UserProfile.role (except self)
+  await assertSucceeds(
+    promotedSuperDb.collection("admins").doc(PLAYER_UID).set({
+      userId: PLAYER_UID,
+      email: "player@example.com",
+      role: "MODERATOR",
+      grantedBy: PROMOTED_SUPER_UID,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    promotedSuperDb.collection("users").doc(PLAYER_UID).update({
+      role: "MODERATOR",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertFails(promotedSuperDb.collection("admins").doc(PROMOTED_SUPER_UID).delete());
+});
+

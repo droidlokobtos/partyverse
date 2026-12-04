@@ -28,16 +28,64 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function isPrimarySuperAdmin() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'wesleiwilliamemprego@gmail.com';
+    }
+
+    function hasAdminDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function delegatedAdminRole() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role;
+    }
+
+    function isSuperAdmin() {
+      return isPrimarySuperAdmin() ||
+        (hasAdminDoc() && delegatedAdminRole() == 'SUPER_ADMIN');
+    }
+
     function isAdmin() {
-      return isSignedIn() && (
+      return isPrimarySuperAdmin() ||
+        (hasAdminDoc() && delegatedAdminRole() in ['ADMIN', 'SUPER_ADMIN']);
+    }
+
+    function isModerator() {
+      return isPrimarySuperAdmin() ||
+        (hasAdminDoc() && delegatedAdminRole() in ['MODERATOR', 'ADMIN', 'SUPER_ADMIN']);
+    }
+
+    function isTargetAdminMember(userId) {
+      return exists(/databases/$(database)/documents/admins/$(userId));
+    }
+
+    function targetAdminRole(userId) {
+      return get(/databases/$(database)/documents/admins/$(userId)).data.role;
+    }
+
+    function canModerateTarget(userId) {
+      return userId != request.auth.uid && (
+        isSuperAdmin() ||
         (
-          'email_verified' in request.auth.token &&
-          'email' in request.auth.token &&
-          request.auth.token.email_verified == true &&
-          request.auth.token.email == 'wesleiwilliamemprego@gmail.com'
+          isAdmin() &&
+          (!isTargetAdminMember(userId) || targetAdminRole(userId) == 'MODERATOR')
         ) ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        (
+          isModerator() &&
+          !isTargetAdminMember(userId)
+        )
       );
+    }
+
+    function isAdminLogActionAllowed(action) {
+      return (action in ['CLOSE_ROOM', 'MODERATE_PLAYER', 'MODERATE_STAGE', 'BLOCK_USER', 'UNBLOCK_USER'] && isModerator()) ||
+             (action in ['UPDATE_CONFIG', 'UPDATE_ECONOMY', 'ADJUST_COINS', 'CREATE_GIFT', 'UPDATE_GIFT', 'DELETE_GIFT'] && isAdmin()) ||
+             (action in ['GRANT_ADMIN', 'REVOKE_ADMIN'] && isSuperAdmin());
     }
 
     function isNotBlocked() {
@@ -60,6 +108,7 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
              (!('bio' in data) || (data.bio is string && data.bio.size() <= 120)) &&
+             (!('role' in data) || data.role in ['USER', 'MODERATOR', 'ADMIN', 'SUPER_ADMIN']) &&
              data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
              data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
              data.level is int && data.level >= 1 && data.level <= 999 &&
@@ -176,7 +225,7 @@ service cloud.firestore {
     function isValidAdminMember(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
-             data.role == 'ADMIN' &&
+             data.role in ['MODERATOR', 'ADMIN', 'SUPER_ADMIN'] &&
              data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
              isValidTimestamp(data.createdAt);
     }
@@ -263,8 +312,8 @@ service cloud.firestore {
 
     // --- 1. PRIVATE USER PROFILES & MATCH HISTORY ---
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isModerator());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isModerator());
 
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
@@ -276,10 +325,11 @@ service cloud.firestore {
                          'avatarOutfit', 'avatarAura', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'userId', 'nickname', 'bio', 'coins', 'xp', 'level', 'wins', 'gamesPlayed', 'streak',
+                         'userId', 'nickname', 'bio', 'role', 'coins', 'xp', 'level', 'wins', 'gamesPlayed', 'streak',
                          'avatarSkin', 'avatarHair', 'avatarHairColor', 'avatarEyes', 'avatarAccessory',
                          'avatarOutfit', 'avatarAura', 'createdAt', 'updatedAt'
                        ]) &&
+                       (!('role' in incoming()) || incoming().role == 'USER') &&
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() &&
@@ -299,6 +349,11 @@ service cloud.firestore {
                          (
                            isAdmin() &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'updatedAt'])
+                         ) ||
+                         (
+                           isSuperAdmin() &&
+                           userId != request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
                          )
                        );
 
@@ -356,8 +411,8 @@ service cloud.firestore {
     // --- 2. PUBLIC LEADERBOARD CARDS (NO PII) ---
     match /leaderboard/{userId} {
       allow get: if isSignedIn() && isValidId(userId) &&
-                    (existing().publicProfile == true || request.auth.uid == userId || isAdmin());
-      allow list: if isSignedIn() && (existing().publicProfile == true || isAdmin());
+                    (existing().publicProfile == true || request.auth.uid == userId || isModerator());
+      allow list: if isSignedIn() && (existing().publicProfile == true || isModerator());
 
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
@@ -390,7 +445,7 @@ service cloud.firestore {
                            ])
                          ) ||
                          (
-                           isAdmin() &&
+                           isModerator() &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['publicProfile', 'updatedAt'])
                          )
                        );
@@ -401,9 +456,9 @@ service cloud.firestore {
     // --- 3. LIVE MULTIPLAYER PARTY ROOMS ---
     match /rooms/{roomId} {
       allow get: if isSignedIn() && isValidId(roomId) &&
-                    (existing().openLobby == true || request.auth.uid in existing().memberUids || isAdmin());
+                    (existing().openLobby == true || request.auth.uid in existing().memberUids || isModerator());
       allow list: if isSignedIn() &&
-                     (existing().openLobby == true || request.auth.uid in existing().memberUids || isAdmin());
+                     (existing().openLobby == true || request.auth.uid in existing().memberUids || isModerator());
 
       allow create: if isNotBlocked() &&
                        isValidId(roomId) &&
@@ -442,9 +497,9 @@ service cloud.firestore {
                              'currentPromptHint', 'activeSeats', 'memberUids', 'updatedAt'
                            ])
                          ) ||
-                         // Action 3: Admin moderation (pause/close/banner room)
+                         // Action 3: Moderator+ room moderation (pause/close/banner room)
                          (
-                           isAdmin() &&
+                           isModerator() &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'status', 'openLobby', 'currentPromptHint', 'updatedAt'
                            ])
@@ -452,7 +507,7 @@ service cloud.firestore {
                        );
 
       allow delete: if isSignedIn() && isValidId(roomId) &&
-                       (existing().hostId == request.auth.uid || isAdmin());
+                       (existing().hostId == request.auth.uid || isModerator());
 
       // Room Messages subcollection
       match /messages/{messageId} {
@@ -534,15 +589,15 @@ service cloud.firestore {
 
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(eventId) &&
-                         (existing().senderId == request.auth.uid || isAdmin());
+                         (existing().senderId == request.auth.uid || isModerator());
       }
     }
 
     // --- 4. PUBLIC 3D COMMUNITY STAGE SHOWCASES ---
     match /communityStages/{stageId} {
       allow get: if isSignedIn() && isValidId(stageId) &&
-                    (existing().publicShowcase == true || existing().authorId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().publicShowcase == true || isAdmin());
+                    (existing().publicShowcase == true || existing().authorId == request.auth.uid || isModerator());
+      allow list: if isSignedIn() && (existing().publicShowcase == true || isModerator());
 
       allow create: if isNotBlocked() &&
                        isValidId(stageId) &&
@@ -580,13 +635,13 @@ service cloud.firestore {
                            incoming().cheersCount == existing().cheersCount + 1
                          ) ||
                          (
-                           isAdmin() &&
+                           isModerator() &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['publicShowcase', 'updatedAt'])
                          )
                        );
 
       allow delete: if isSignedIn() && isValidId(stageId) &&
-                       (existing().authorId == request.auth.uid || isAdmin());
+                       (existing().authorId == request.auth.uid || isModerator());
     }
 
     // --- 5. ADMIN PLATFORM CONFIGURATION & GOVERNANCE ---
@@ -611,11 +666,12 @@ service cloud.firestore {
     }
 
     match /admins/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isModerator());
+      allow list: if isModerator();
 
-      allow create, update: if isAdmin() &&
+      allow create, update: if isSuperAdmin() &&
                                isValidId(userId) &&
+                               userId != request.auth.uid &&
                                incoming().userId == userId &&
                                incoming().grantedBy == request.auth.uid &&
                                incoming().keys().hasAll([
@@ -626,14 +682,14 @@ service cloud.firestore {
                                ]) &&
                                isValidAdminMember(incoming());
 
-      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+      allow delete: if isSuperAdmin() && isValidId(userId) && userId != request.auth.uid;
     }
 
     match /adminLogs/{logId} {
-      allow get: if isAdmin() && isValidId(logId);
-      allow list: if isAdmin();
+      allow get: if isModerator() && isValidId(logId);
+      allow list: if isModerator();
 
-      allow create: if isAdmin() &&
+      allow create: if isModerator() &&
                        isValidId(logId) &&
                        incoming().actorId == request.auth.uid &&
                        incoming().keys().hasAll([
@@ -642,18 +698,18 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'actorId', 'actorEmail', 'action', 'targetId', 'details', 'createdAt'
                        ]) &&
-                       isValidAdminAuditLog(incoming());
+                       isValidAdminAuditLog(incoming()) &&
+                       isAdminLogActionAllowed(incoming().action);
 
       allow update, delete: if false;
     }
 
     match /blockedUsers/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isModerator());
+      allow list: if isModerator();
 
-      allow create, update: if isAdmin() &&
+      allow create, update: if canModerateTarget(userId) &&
                                isValidId(userId) &&
-                               userId != request.auth.uid &&
                                incoming().userId == userId &&
                                incoming().blockedBy == request.auth.uid &&
                                incoming().keys().hasAll([
@@ -664,7 +720,7 @@ service cloud.firestore {
                                ]) &&
                                isValidBlockedUser(incoming());
 
-      allow delete: if isAdmin() && isValidId(userId);
+      allow delete: if canModerateTarget(userId) && isValidId(userId);
     }
 
     // --- 6. COIN ECONOMY & VIRTUAL GIFT CATALOG ---
@@ -721,8 +777,8 @@ service cloud.firestore {
     }
 
     match /coinTransactions/{txId} {
-      allow get: if isSignedIn() && isValidId(txId) && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(txId) && (existing().userId == request.auth.uid || isModerator());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isModerator());
 
       allow create: if isSignedIn() &&
                        isValidId(txId) &&

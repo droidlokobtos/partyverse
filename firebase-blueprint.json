@@ -8,6 +8,7 @@
         "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
         "nickname": { "type": "string", "description": "Player display nickname (2-24 chars)." },
         "bio": { "type": "string", "description": "Short player status bio (0-120 chars)." },
+        "role": { "type": "string", "enum": ["USER", "MODERATOR", "ADMIN", "SUPER_ADMIN"], "description": "User permission tier." },
         "coins": { "type": "integer", "description": "Earned free Party Coins." },
         "xp": { "type": "integer", "description": "Total earned XP." },
         "level": { "type": "integer", "description": "Current player level." },
@@ -214,7 +215,7 @@
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID of the administrator." },
         "email": { "type": "string", "description": "Administrator Google account email." },
-        "role": { "type": "string", "enum": ["ADMIN"] },
+        "role": { "type": "string", "enum": ["MODERATOR", "ADMIN", "SUPER_ADMIN"], "description": "Assigned admin permission tier." },
         "grantedBy": { "type": "string", "description": "UID of the admin who granted access." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
       },

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -84,12 +85,14 @@ import com.example.data.PartyRoom
 import com.example.data.PlatformConfig
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.data.UserRole
 import com.example.data.computeAdminDashboardMetrics
 import com.example.data.filterAdminUserRows
 import com.example.ui.components.LiveBadge
 import com.example.ui.components.PartyAvatar
 import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.ArcadeGold
+import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.NightSurface
@@ -97,9 +100,17 @@ import com.example.ui.theme.NightSurfaceVariant
 import com.example.ui.theme.NightVoid
 import com.example.ui.theme.VictoryMint
 
+internal fun roleAccentColor(role: UserRole): Color = when (role) {
+    UserRole.SUPER_ADMIN -> ArcadeGold
+    UserRole.ADMIN -> ElectricViolet
+    UserRole.MODERATOR -> NeonCyan
+    UserRole.USER -> VictoryMint
+}
+
 @Composable
 fun AdminDashboardScreen(
     currentUserId: String,
+    currentUserRole: UserRole = UserRole.ADMIN,
     actorEmail: String?,
     platformConfig: PlatformConfig,
     usersState: UiState<List<UserProfile>>,
@@ -114,6 +125,7 @@ fun AdminDashboardScreen(
     onRequestBlockUser: (AdminUserRow) -> Unit = {},
     onRequestUnblockUser: (AdminUserRow) -> Unit = {},
     onToggleRankingVisibility: (AdminUserRow) -> Unit = {},
+    onRequestChangeRole: (AdminUserRow) -> Unit = {},
     onBack: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     modifier: Modifier = Modifier
@@ -131,6 +143,7 @@ fun AdminDashboardScreen(
         topBar = {
             AdminDashboardTopAppBar(
                 actorEmail = actorEmail,
+                currentRole = currentUserRole,
                 busyAction = busyAction,
                 onBack = onBack
             )
@@ -143,6 +156,7 @@ fun AdminDashboardScreen(
         ) {
             AdminDashboardOverviewContent(
                 currentUserId = currentUserId,
+                currentUserRole = currentUserRole,
                 platformConfig = platformConfig,
                 usersState = usersState,
                 userRows = userRows,
@@ -154,7 +168,8 @@ fun AdminDashboardScreen(
                 onOpenEconomyForUser = onOpenEconomyForUser,
                 onRequestBlockUser = onRequestBlockUser,
                 onRequestUnblockUser = onRequestUnblockUser,
-                onToggleRankingVisibility = onToggleRankingVisibility
+                onToggleRankingVisibility = onToggleRankingVisibility,
+                onRequestChangeRole = onRequestChangeRole
             )
         }
     }
@@ -164,15 +179,17 @@ fun AdminDashboardScreen(
 @Composable
 fun AdminDashboardTopAppBar(
     actorEmail: String?,
+    currentRole: UserRole = UserRole.ADMIN,
     busyAction: Boolean,
     onBack: () -> Unit
 ) {
+    val roleAccent = roleAccentColor(currentRole)
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = NightVoid,
             titleContentColor = Color.White,
             navigationIconContentColor = Color.White,
-            actionIconContentColor = ArcadeGold
+            actionIconContentColor = roleAccent
         ),
         navigationIcon = {
             IconButton(
@@ -201,7 +218,11 @@ fun AdminDashboardTopAppBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    LiveBadge(text = "M3 ADMIN", accent = ArcadeGold)
+                    LiveBadge(
+                        text = currentRole.shortBadge,
+                        accent = roleAccent,
+                        modifier = Modifier.testTag("admin_role_top_badge")
+                    )
                 }
                 Text(
                     text = actorEmail?.takeIf { it.isNotBlank() }
@@ -222,13 +243,13 @@ fun AdminDashboardTopAppBar(
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
                         strokeWidth = 2.dp,
-                        color = ArcadeGold
+                        color = roleAccent
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.AdminPanelSettings,
-                        contentDescription = "Painel Administrativo",
-                        tint = ArcadeGold
+                        contentDescription = "Painel Administrativo (${currentRole.label})",
+                        tint = roleAccent
                     )
                 }
             }
@@ -239,6 +260,7 @@ fun AdminDashboardTopAppBar(
 @Composable
 fun AdminDashboardOverviewContent(
     currentUserId: String,
+    currentUserRole: UserRole = UserRole.ADMIN,
     platformConfig: PlatformConfig,
     usersState: UiState<List<UserProfile>>,
     userRows: List<AdminUserRow>,
@@ -251,6 +273,7 @@ fun AdminDashboardOverviewContent(
     onRequestBlockUser: (AdminUserRow) -> Unit,
     onRequestUnblockUser: (AdminUserRow) -> Unit,
     onToggleRankingVisibility: (AdminUserRow) -> Unit,
+    onRequestChangeRole: (AdminUserRow) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -264,6 +287,7 @@ fun AdminDashboardOverviewContent(
     val filteredUsers = remember(userRows, searchQuery, statusFilter) {
         filterAdminUserRows(userRows, searchQuery, statusFilter)
     }
+    val roleAccent = roleAccentColor(currentUserRole)
 
     LazyColumn(
         modifier = modifier
@@ -272,6 +296,44 @@ fun AdminDashboardOverviewContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Section: Active Permission Tier Banner
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = roleAccent.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, roleAccent.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_permission_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = roleAccent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Nível de Acesso: ${currentUserRole.label}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = roleAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = currentUserRole.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+        }
+
         // Section: Live Firestore Metric Cards
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -534,7 +596,7 @@ fun AdminDashboardOverviewContent(
                     } else {
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                             val tableScroll = rememberScrollState()
-                            val minTableWidth = 620.dp
+                            val minTableWidth = 740.dp
                             val effectiveWidth = if (maxWidth > minTableWidth) maxWidth else minTableWidth
 
                             Column(
@@ -558,10 +620,17 @@ fun AdminDashboardOverviewContent(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NeonCyan,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(2.2f)
+                                        modifier = Modifier.weight(2.1f)
                                     )
                                     Text(
-                                        text = "NÍVEL / XP",
+                                        text = "NÍVEL",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NeonCyan,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1.3f)
+                                    )
+                                    Text(
+                                        text = "XP / MOEDAS",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NeonCyan,
                                         fontWeight = FontWeight.Bold,
@@ -579,7 +648,7 @@ fun AdminDashboardOverviewContent(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NeonCyan,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1.0f)
+                                        modifier = Modifier.weight(0.95f)
                                     )
                                     Text(
                                         text = "BLOQUEIO",
@@ -596,6 +665,8 @@ fun AdminDashboardOverviewContent(
                                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                                     }
                                     val isSelf = user.userId == currentUserId
+                                    val canModerateTarget = !isSelf && currentUserRole.canModerateTarget(user.role)
+                                    val targetRoleAccent = roleAccentColor(user.role)
                                     val rowTint = when {
                                         user.isBlocked -> AlertCoral.copy(alpha = 0.08f)
                                         index % 2 == 1 -> NightSurfaceVariant.copy(alpha = 0.25f)
@@ -612,7 +683,7 @@ fun AdminDashboardOverviewContent(
                                         // Column 1: User Avatar + Name + UID
                                         Row(
                                             modifier = Modifier
-                                                .weight(2.2f)
+                                                .weight(2.1f)
                                                 .padding(end = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -630,13 +701,13 @@ fun AdminDashboardOverviewContent(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
-                                                    if (user.isAdminMember || isSelf) {
+                                                    if (isSelf) {
                                                         Surface(
                                                             shape = RoundedCornerShape(6.dp),
                                                             color = ArcadeGold.copy(alpha = 0.2f)
                                                         ) {
                                                             Text(
-                                                                text = if (isSelf) "VOCÊ" else "ADMIN",
+                                                                text = "VOCÊ",
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = ArcadeGold,
                                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -662,11 +733,57 @@ fun AdminDashboardOverviewContent(
                                             }
                                         }
 
-                                        // Column 2: Level / XP / Coins
+                                        // Column 2: Permission Role (editable by SuperAdmin)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1.3f)
+                                                .padding(end = 6.dp)
+                                        ) {
+                                            if (currentUserRole.canManageRoles && !isSelf) {
+                                                OutlinedButton(
+                                                    onClick = { onRequestChangeRole(user) },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    border = BorderStroke(1.dp, targetRoleAccent.copy(alpha = 0.65f)),
+                                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = targetRoleAccent),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                                    modifier = Modifier
+                                                        .height(48.dp)
+                                                        .testTag("admin_role_btn_${user.userId}")
+                                                ) {
+                                                    Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(
+                                                        text = user.role.shortBadge,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            } else {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = targetRoleAccent.copy(alpha = 0.16f),
+                                                    border = BorderStroke(1.dp, targetRoleAccent.copy(alpha = 0.45f))
+                                                ) {
+                                                    Text(
+                                                        text = user.role.shortBadge,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = targetRoleAccent,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // Column 3: Level / XP / Coins
                                         Column(
                                             modifier = Modifier
                                                 .weight(1.2f)
-                                                .clickable { onOpenEconomyForUser(user.userId) }
+                                                .let { mod ->
+                                                    if (currentUserRole.canManageEconomyAndGifts) {
+                                                        mod.clickable { onOpenEconomyForUser(user.userId) }
+                                                    } else mod
+                                                }
                                         ) {
                                             Text(
                                                 text = "Nível ${user.level}",
@@ -681,7 +798,7 @@ fun AdminDashboardOverviewContent(
                                             )
                                         }
 
-                                        // Column 3: Status Pill
+                                        // Column 4: Status Pill
                                         Box(modifier = Modifier.weight(1.1f)) {
                                             val statusColor = if (user.isBlocked) AlertCoral else VictoryMint
                                             Surface(
@@ -709,12 +826,13 @@ fun AdminDashboardOverviewContent(
                                             }
                                         }
 
-                                        // Column 4: Ranking Visibility Action
-                                        Box(modifier = Modifier.weight(1.0f)) {
+                                        // Column 5: Ranking Visibility Action
+                                        Box(modifier = Modifier.weight(0.95f)) {
                                             val isVisible = user.publicLeaderboard
                                             if (isVisible != null) {
                                                 OutlinedButton(
                                                     onClick = { onToggleRankingVisibility(user) },
+                                                    enabled = canModerateTarget,
                                                     shape = RoundedCornerShape(10.dp),
                                                     contentPadding = PaddingValues(horizontal = 8.dp),
                                                     modifier = Modifier.height(48.dp)
@@ -722,7 +840,11 @@ fun AdminDashboardOverviewContent(
                                                     Icon(
                                                         imageVector = if (isVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                                         contentDescription = if (isVisible) "Ocultar do ranking" else "Exibir no ranking",
-                                                        tint = if (isVisible) NeonCyan else AlertCoral,
+                                                        tint = when {
+                                                            !canModerateTarget -> Color.Gray
+                                                            isVisible -> NeonCyan
+                                                            else -> AlertCoral
+                                                        },
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                 }
@@ -731,15 +853,18 @@ fun AdminDashboardOverviewContent(
                                             }
                                         }
 
-                                        // Column 5: Block / Unblock Action Button
+                                        // Column 6: Block / Unblock Action Button
                                         Box(modifier = Modifier.weight(1.5f)) {
                                             if (user.isBlocked) {
                                                 FilledTonalButton(
                                                     onClick = { onRequestUnblockUser(user) },
+                                                    enabled = canModerateTarget,
                                                     shape = RoundedCornerShape(12.dp),
                                                     colors = ButtonDefaults.filledTonalButtonColors(
                                                         containerColor = VictoryMint.copy(alpha = 0.22f),
-                                                        contentColor = VictoryMint
+                                                        contentColor = VictoryMint,
+                                                        disabledContainerColor = NightSurfaceVariant.copy(alpha = 0.5f),
+                                                        disabledContentColor = Color.Gray
                                                     ),
                                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                                     modifier = Modifier
@@ -748,12 +873,16 @@ fun AdminDashboardOverviewContent(
                                                 ) {
                                                     Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("Desbloquear", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                                    Text(
+                                                        text = if (!canModerateTarget) "Protegido" else "Desbloquear",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        maxLines = 1
+                                                    )
                                                 }
                                             } else {
                                                 FilledTonalButton(
                                                     onClick = { onRequestBlockUser(user) },
-                                                    enabled = !isSelf,
+                                                    enabled = canModerateTarget,
                                                     shape = RoundedCornerShape(12.dp),
                                                     colors = ButtonDefaults.filledTonalButtonColors(
                                                         containerColor = AlertCoral.copy(alpha = 0.22f),
@@ -769,7 +898,7 @@ fun AdminDashboardOverviewContent(
                                                     Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(4.dp))
                                                     Text(
-                                                        text = if (isSelf) "Protegido" else "Bloquear",
+                                                        text = if (!canModerateTarget) "Protegido" else "Bloquear",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         maxLines = 1
                                                     )

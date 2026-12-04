@@ -27,11 +27,12 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -47,6 +48,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
@@ -65,6 +67,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AdminAuditLog
@@ -81,6 +85,7 @@ import com.example.data.PartyRoom
 import com.example.data.PlatformConfig
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.data.UserRole
 import com.example.data.VirtualGift
 import com.example.ui.components.GiftEffectOverlay
 import com.example.ui.components.GlassCard
@@ -94,12 +99,11 @@ import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.NightSurface
 import com.example.ui.theme.NightVoid
 import com.example.ui.theme.VictoryMint
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 @Composable
 fun AdminPanelScreen(
     isAdmin: Boolean,
+    currentUserRole: UserRole = if (isAdmin) UserRole.ADMIN else UserRole.USER,
     currentUserId: String,
     actorEmail: String?,
     platformConfig: PlatformConfig,
@@ -149,14 +153,15 @@ fun AdminPanelScreen(
     onToggleUserRankingVisibility: (AdminUserRow) -> Unit,
     onToggleStageVisibility: (CommunityStage) -> Unit,
     onDeleteStage: (CommunityStage) -> Unit,
-    onGrantCoAdmin: (uid: String, email: String) -> Unit,
+    onGrantCoAdmin: (uid: String, email: String, role: UserRole) -> Unit,
     onRevokeCoAdmin: (AdminMember) -> Unit,
+    onAssignUserRole: (AdminUserRow, UserRole, String) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
 
-    if (!isAdmin) {
+    if (!isAdmin || !currentUserRole.canAccessAdminPanel) {
         Scaffold(
             modifier = modifier.fillMaxSize(),
             containerColor = NightVoid,
@@ -200,6 +205,9 @@ fun AdminPanelScreen(
     var giftPendingDelete by remember { mutableStateOf<VirtualGift?>(null) }
     var userPendingBlock by remember { mutableStateOf<AdminUserRow?>(null) }
     var userPendingUnblock by remember { mutableStateOf<AdminUserRow?>(null) }
+    var userPendingRoleChange by remember { mutableStateOf<AdminUserRow?>(null) }
+    var selectedTargetRole by remember { mutableStateOf(UserRole.MODERATOR) }
+    var roleChangeEmailInput by remember { mutableStateOf("") }
     var blockReasonInput by remember { mutableStateOf("Violação das regras da comunidade") }
     var previewGiftEvent by remember { mutableStateOf<GiftEvent?>(null) }
 
@@ -207,16 +215,19 @@ fun AdminPanelScreen(
     val stages = (stagesState as? UiState.Success)?.data ?: emptyList()
     val gifts = (giftsState as? UiState.Success)?.data ?: emptyList()
     val admins = (adminMembersState as? UiState.Success)?.data ?: emptyList()
-    val logs = (adminLogsState as? UiState.Success)?.data ?: emptyList()
+    val logsCount = (adminLogsState as? UiState.Success)?.data?.size ?: 0
+    val coinTxCount = (coinTransactionsState as? UiState.Success)?.data?.size ?: 0
+    val totalActivityCount = logsCount + coinTxCount
 
-    val tabTitles = listOf(
-        "Dashboard",
-        "Economia",
-        "Presentes (${gifts.size})",
-        "Salas (${rooms.size})",
-        "Config Global",
-        "Palcos 3D (${stages.size})",
-        "Equipe & Logs"
+    val tabSpecs = listOf(
+        "Dashboard" to UserRole.MODERATOR,
+        "Economia" to UserRole.ADMIN,
+        "Presentes (${gifts.size})" to UserRole.ADMIN,
+        "Salas (${rooms.size})" to UserRole.MODERATOR,
+        "Config Global" to UserRole.ADMIN,
+        "Palcos 3D (${stages.size})" to UserRole.MODERATOR,
+        "Logs ($totalActivityCount)" to UserRole.MODERATOR,
+        "Equipe" to UserRole.SUPER_ADMIN
     )
 
     Box(
@@ -234,6 +245,7 @@ fun AdminPanelScreen(
                 Column(modifier = Modifier.background(NightVoid)) {
                     AdminDashboardTopAppBar(
                         actorEmail = actorEmail,
+                        currentRole = currentUserRole,
                         busyAction = busyAction,
                         onBack = onBack
                     )
@@ -249,18 +261,31 @@ fun AdminPanelScreen(
                             )
                         }
                     ) {
-                        tabTitles.forEachIndexed { index, title ->
+                        tabSpecs.forEachIndexed { index, (title, requiredRole) ->
+                            val hasAccess = currentUserRole.isAtLeast(requiredRole)
                             Tab(
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index },
                                 text = {
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (!hasAccess) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = "Acesso restrito a ${requiredRole.label}",
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
                                 },
-                                selectedContentColor = ArcadeGold,
-                                unselectedContentColor = Color(0xFF9C94C4),
+                                selectedContentColor = if (hasAccess) ArcadeGold else AlertCoral,
+                                unselectedContentColor = if (hasAccess) Color(0xFF9C94C4) else Color(0xFF686285),
                                 modifier = Modifier.testTag("admin_tab_$index")
                             )
                         }
@@ -276,6 +301,7 @@ fun AdminPanelScreen(
                 when (selectedTab) {
                     0 -> AdminDashboardOverviewContent(
                         currentUserId = currentUserId,
+                        currentUserRole = currentUserRole,
                         platformConfig = platformConfig,
                         usersState = usersState,
                         userRows = userRows,
@@ -285,47 +311,78 @@ fun AdminPanelScreen(
                         onOpenRoomsTab = { selectedTab = 3 },
                         onOpenGlobalTab = { selectedTab = 4 },
                         onOpenEconomyForUser = { uid ->
-                            preselectedEconomyUserId = uid
-                            selectedTab = 1
+                            if (currentUserRole.canManageEconomyAndGifts) {
+                                preselectedEconomyUserId = uid
+                                selectedTab = 1
+                            }
                         },
                         onRequestBlockUser = { user ->
                             blockReasonInput = "Violação das regras da comunidade"
                             userPendingBlock = user
                         },
                         onRequestUnblockUser = { user -> userPendingUnblock = user },
-                        onToggleRankingVisibility = onToggleUserRankingVisibility
+                        onToggleRankingVisibility = onToggleUserRankingVisibility,
+                        onRequestChangeRole = { user ->
+                            selectedTargetRole = user.role
+                            roleChangeEmailInput = admins.firstOrNull { it.userId == user.userId }?.email.orEmpty()
+                            userPendingRoleChange = user
+                        }
                     )
 
-                    1 -> AdminEconomyTab(
-                        economyConfig = economyConfig,
-                        userRows = userRows,
-                        coinTransactionsState = coinTransactionsState,
-                        preselectedUserId = preselectedEconomyUserId,
-                        busyAction = busyAction,
-                        onSaveEconomyConfig = onSaveEconomyConfig,
-                        onAdjustUserCoins = onAdjustUserCoins
-                    )
+                    1 -> if (currentUserRole.canManageEconomyAndGifts) {
+                        AdminEconomyTab(
+                            economyConfig = economyConfig,
+                            userRows = userRows,
+                            coinTransactionsState = coinTransactionsState,
+                            preselectedUserId = preselectedEconomyUserId,
+                            busyAction = busyAction,
+                            onSaveEconomyConfig = onSaveEconomyConfig,
+                            onAdjustUserCoins = onAdjustUserCoins
+                        )
+                    } else {
+                        AdminRestrictedFeatureCard(
+                            featureTitle = "Economia de Moedas",
+                            requiredRole = UserRole.ADMIN,
+                            currentRole = currentUserRole
+                        )
+                    }
 
-                    2 -> AdminGiftsTab(
-                        giftsState = giftsState,
-                        busyAction = busyAction,
-                        onSaveGift = onSaveGift,
-                        onToggleGiftActive = onToggleGiftActive,
-                        onDeleteGift = { gift -> giftPendingDelete = gift },
-                        onSeedDefaultGifts = onSeedDefaultGifts,
-                        onPreviewEffect = { previewEvent -> previewGiftEvent = previewEvent }
-                    )
+                    2 -> if (currentUserRole.canManageEconomyAndGifts) {
+                        AdminGiftsTab(
+                            giftsState = giftsState,
+                            busyAction = busyAction,
+                            onSaveGift = onSaveGift,
+                            onToggleGiftActive = onToggleGiftActive,
+                            onDeleteGift = { gift -> giftPendingDelete = gift },
+                            onSeedDefaultGifts = onSeedDefaultGifts,
+                            onPreviewEffect = { previewEvent -> previewGiftEvent = previewEvent }
+                        )
+                    } else {
+                        AdminRestrictedFeatureCard(
+                            featureTitle = "Catálogo de Presentes",
+                            requiredRole = UserRole.ADMIN,
+                            currentRole = currentUserRole
+                        )
+                    }
 
                     3 -> AdminRoomsTab(
                         roomsState = roomsState,
                         onRequestCloseRoom = { roomPendingClose = it }
                     )
 
-                    4 -> AdminGlobalConfigTab(
-                        platformConfig = platformConfig,
-                        busyAction = busyAction,
-                        onSave = onSaveGlobalConfig
-                    )
+                    4 -> if (currentUserRole.canManageGlobalConfig) {
+                        AdminGlobalConfigTab(
+                            platformConfig = platformConfig,
+                            busyAction = busyAction,
+                            onSave = onSaveGlobalConfig
+                        )
+                    } else {
+                        AdminRestrictedFeatureCard(
+                            featureTitle = "Configuração Global",
+                            requiredRole = UserRole.ADMIN,
+                            currentRole = currentUserRole
+                        )
+                    }
 
                     5 -> AdminStagesModerationTab(
                         stagesState = stagesState,
@@ -333,13 +390,26 @@ fun AdminPanelScreen(
                         onRequestDeleteStage = { stagePendingDelete = it }
                     )
 
-                    else -> AdminTeamAndLogsTab(
-                        admins = admins,
-                        logs = logs,
-                        busyAction = busyAction,
-                        onGrantCoAdmin = onGrantCoAdmin,
-                        onRevokeCoAdmin = onRevokeCoAdmin
+                    6 -> AdminActivityLogsTab(
+                        adminLogsState = adminLogsState,
+                        coinTransactionsState = coinTransactionsState
                     )
+
+                    else -> if (currentUserRole.canManageRoles) {
+                        AdminTeamTab(
+                            currentUserId = currentUserId,
+                            admins = admins,
+                            busyAction = busyAction,
+                            onGrantCoAdmin = onGrantCoAdmin,
+                            onRevokeCoAdmin = onRevokeCoAdmin
+                        )
+                    } else {
+                        AdminRestrictedFeatureCard(
+                            featureTitle = "Gerenciamento de Permissões",
+                            requiredRole = UserRole.SUPER_ADMIN,
+                            currentRole = currentUserRole
+                        )
+                    }
                 }
             }
         }
@@ -347,6 +417,75 @@ fun AdminPanelScreen(
         GiftEffectOverlay(
             event = previewGiftEvent,
             onFinished = { previewGiftEvent = null }
+        )
+    }
+
+    // SuperAdmin User Role Assignment Dialog
+    userPendingRoleChange?.let { targetUser ->
+        AlertDialog(
+            onDismissRequest = { userPendingRoleChange = null },
+            containerColor = NightSurface,
+            icon = { Icon(Icons.Rounded.Shield, contentDescription = null, tint = ArcadeGold) },
+            title = { Text("Nível de Permissão: ${targetUser.nickname}", color = Color.White) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Defina o cargo deste usuário no Firestore e no modelo de Usuário:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(UserRole.entries) { role ->
+                            val accent = roleAccentColor(role)
+                            FilterChip(
+                                selected = selectedTargetRole == role,
+                                onClick = { selectedTargetRole = role },
+                                label = { Text(role.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.24f),
+                                    selectedLabelColor = accent
+                                ),
+                                modifier = Modifier.testTag("role_picker_${role.name}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = selectedTargetRole.description,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = roleAccentColor(selectedTargetRole)
+                    )
+                    if (selectedTargetRole.canAccessAdminPanel) {
+                        OutlinedTextField(
+                            value = roleChangeEmailInput,
+                            onValueChange = { if (it.length <= 120) roleChangeEmailInput = it },
+                            label = { Text("E-mail da conta (opcional)") },
+                            placeholder = { Text("staff@partyverse.app") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val chosenRole = selectedTargetRole
+                        val emailVal = roleChangeEmailInput
+                        userPendingRoleChange = null
+                        onAssignUserRole(targetUser, chosenRole, emailVal)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ArcadeGold, contentColor = NightVoid),
+                    modifier = Modifier.testTag("admin_confirm_role_btn")
+                ) {
+                    Text("Salvar Nível")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { userPendingRoleChange = null }) {
+                    Text("Cancelar", color = Color.White)
+                }
+            }
         )
     }
 
@@ -893,19 +1032,68 @@ private fun AdminStagesModerationTab(
 }
 
 @Composable
-private fun AdminTeamAndLogsTab(
+private fun AdminRestrictedFeatureCard(
+    featureTitle: String,
+    requiredRole: UserRole,
+    currentRole: UserRole
+) {
+    val accent = roleAccentColor(requiredRole)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+            .testTag("admin_restricted_card"),
+        contentAlignment = Alignment.Center
+    ) {
+        GlassCard(borderColor = accent.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(44.dp)
+                )
+                Text(
+                    text = "$featureTitle Restrito",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+                LiveBadge(
+                    text = "REQUER ${requiredRole.label.uppercase()}",
+                    accent = accent
+                )
+                Text(
+                    text = "Seu nível atual é ${currentRole.label}. Somente contas com nível ${requiredRole.label} ou superior podem acessar e modificar esta área crítica.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminTeamTab(
+    currentUserId: String,
     admins: List<AdminMember>,
-    logs: List<AdminAuditLog>,
     busyAction: Boolean,
-    onGrantCoAdmin: (uid: String, email: String) -> Unit,
+    onGrantCoAdmin: (uid: String, email: String, role: UserRole) -> Unit,
     onRevokeCoAdmin: (AdminMember) -> Unit
 ) {
     var targetUid by remember { mutableStateOf("") }
     var targetEmail by remember { mutableStateOf("") }
-    val dateFmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
+    var selectedGrantRole by remember { mutableStateOf(UserRole.MODERATOR) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("admin_team_tab"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -914,7 +1102,7 @@ private fun AdminTeamAndLogsTab(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = ArcadeGold)
-                        Text("Delegar Co-Admin", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        Text("Atribuir Nível de Permissão", style = MaterialTheme.typography.titleMedium, color = Color.White)
                     }
                     OutlinedTextField(
                         value = targetUid,
@@ -932,9 +1120,30 @@ private fun AdminTeamAndLogsTab(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().testTag("admin_grant_email_input")
                     )
+                    Text("Selecione o nível de permissão:", style = MaterialTheme.typography.labelMedium, color = NeonCyan)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(UserRole.assignableStaffRoles) { role ->
+                            val accent = roleAccentColor(role)
+                            FilterChip(
+                                selected = selectedGrantRole == role,
+                                onClick = { selectedGrantRole = role },
+                                label = { Text(role.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.25f),
+                                    selectedLabelColor = accent
+                                ),
+                                modifier = Modifier.testTag("team_role_chip_${role.name}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = selectedGrantRole.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Button(
                         onClick = {
-                            onGrantCoAdmin(targetUid, targetEmail)
+                            onGrantCoAdmin(targetUid, targetEmail, selectedGrantRole)
                             targetUid = ""
                             targetEmail = ""
                         },
@@ -943,7 +1152,7 @@ private fun AdminTeamAndLogsTab(
                         colors = ButtonDefaults.buttonColors(containerColor = ArcadeGold, contentColor = NightVoid),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_grant_btn")
                     ) {
-                        Text("Conceder Acesso Admin")
+                        Text("Salvar Nível (${selectedGrantRole.label})")
                     }
                 }
             }
@@ -952,81 +1161,85 @@ private fun AdminTeamAndLogsTab(
         item {
             GlassCard(borderColor = NeonCyan.copy(alpha = 0.35f), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Administrador Principal", style = MaterialTheme.typography.titleSmall, color = ArcadeGold)
+                    Text("SuperAdmin Principal", style = MaterialTheme.typography.titleSmall, color = ArcadeGold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(PRIMARY_ADMIN_EMAIL, style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
-                        LiveBadge(text = "OWNER", accent = ArcadeGold)
+                        LiveBadge(text = "SUPER ADMIN", accent = ArcadeGold)
                     }
                 }
             }
         }
 
         items(admins, key = { it.userId }) { member ->
-            GlassCard(borderColor = ElectricViolet.copy(alpha = 0.4f), modifier = Modifier.fillMaxWidth()) {
-                Row(
+            val memberRole = member.parsedRole
+            val roleAccent = roleAccentColor(memberRole)
+            val isSelfMember = member.userId == currentUserId
+            GlassCard(borderColor = roleAccent.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(member.email, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("UID: ${member.userId.take(18)}…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    OutlinedButton(
-                        onClick = { onRevokeCoAdmin(member) },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AlertCoral.copy(alpha = 0.65f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertCoral),
-                        modifier = Modifier.height(48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Revogar")
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 6.dp)
-            ) {
-                Icon(Icons.Rounded.History, contentDescription = null, tint = NeonCyan)
-                Text("Registros de Auditoria Imutáveis", style = MaterialTheme.typography.titleMedium, color = Color.White)
-            }
-        }
-
-        if (logs.isEmpty()) {
-            item {
-                GlassCard(borderColor = Color.White.copy(alpha = 0.14f), modifier = Modifier.fillMaxWidth()) {
-                    Text("Nenhuma ação administrativa registrada ainda.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-                }
-            }
-        } else {
-            items(logs, key = { it.id }) { log ->
-                val dateLabel = log.createdAt?.toDate()?.let { dateFmt.format(it) } ?: "Agora"
-                GlassCard(borderColor = NeonCyan.copy(alpha = 0.25f), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            LiveBadge(text = log.parsedAction.label, accent = NeonCyan)
-                            Text(dateLabel, style = MaterialTheme.typography.labelSmall, color = ArcadeGold)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = member.email,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                LiveBadge(text = memberRole.shortBadge, accent = roleAccent)
+                            }
+                            Text(
+                                text = "UID: ${member.userId.take(18)}…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(log.details, style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                        Text(
-                            "Por ${log.actorEmail} • Alvo: ${log.targetId}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { onRevokeCoAdmin(member) },
+                            enabled = !busyAction && !isSelfMember,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, AlertCoral.copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertCoral),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Revogar")
+                        }
+                    }
+                    if (!isSelfMember) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(UserRole.assignableStaffRoles) { roleOption ->
+                                val optAccent = roleAccentColor(roleOption)
+                                FilterChip(
+                                    selected = memberRole == roleOption,
+                                    onClick = {
+                                        if (memberRole != roleOption && !busyAction) {
+                                            onGrantCoAdmin(member.userId, member.email, roleOption)
+                                        }
+                                    },
+                                    label = { Text(roleOption.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = optAccent.copy(alpha = 0.24f),
+                                        selectedLabelColor = optAccent
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             }

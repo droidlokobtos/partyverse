@@ -96,6 +96,7 @@ class PartyRepository(
                 "userId" to userId,
                 "nickname" to cleanName,
                 "bio" to "Pronto pra jogar no PartyVerse!",
+                "role" to UserRole.USER.name,
                 "coins" to resolvedStarterCoins,
                 "xp" to 50L,
                 "level" to 1L,
@@ -152,6 +153,7 @@ class PartyRepository(
                 userId = userId,
                 nickname = cleanName,
                 bio = "Pronto pra jogar no PartyVerse!",
+                role = UserRole.USER.name,
                 coins = resolvedStarterCoins,
                 xp = 50L,
                 level = 1L,
@@ -1075,18 +1077,25 @@ class PartyRepository(
         )
     }
 
-    fun observeIsAdminDoc(userId: String): Flow<Boolean> = flow {
+    fun observeCurrentAdminMember(userId: String): Flow<AdminMember?> = flow {
         val path = "admins/$userId"
         emitAll(
             db.collection("admins").document(userId)
                 .snapshots()
-                .map { snap -> snap.exists() }
+                .map { snap ->
+                    if (snap.exists()) {
+                        snap.toObject(AdminMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } else null
+                }
                 .catch { error ->
                     logStreamError(error, OperationType.GET, path, userId)
-                    emit(false)
+                    emit(null)
                 }
         )
     }
+
+    fun observeIsAdminDoc(userId: String): Flow<Boolean> =
+        observeCurrentAdminMember(userId).map { it != null }
 
     fun observeCurrentUserBlocked(userId: String): Flow<BlockedUser?> = flow {
         val path = "blockedUsers/$userId"
@@ -1446,6 +1455,7 @@ class PartyRepository(
     suspend fun grantAdmin(
         targetUserId: String,
         email: String,
+        role: UserRole = UserRole.ADMIN,
         actorEmail: String
     ): Result<Unit> {
         val cleanUid = targetUserId.trim().take(128)
@@ -1453,22 +1463,38 @@ class PartyRepository(
         val path = "admins/$cleanUid"
         return try {
             val actorId = requireUserId()
+            require(cleanUid != actorId) { "Você não pode alterar seu próprio nível de acesso." }
             require(cleanUid.matches(Regex("^[a-zA-Z0-9_\\-]+$"))) { "UID inválido (use apenas letras, números, _ ou -)." }
             require(cleanEmail.contains("@") && cleanEmail.length >= 5) { "Informe um e-mail válido." }
+            val staffRole = if (role == UserRole.USER) UserRole.MODERATOR else role
             val payload = mapOf(
                 "userId" to cleanUid,
                 "email" to cleanEmail,
-                "role" to "ADMIN",
+                "role" to staffRole.name,
                 "grantedBy" to actorId,
                 "createdAt" to FieldValue.serverTimestamp()
             )
             db.collection("admins").document(cleanUid).set(payload).await()
+
+            // Mirror assigned permission role onto the UserProfile document if it exists
+            runCatching {
+                val userRef = db.collection("users").document(cleanUid)
+                if (userRef.get().await().exists()) {
+                    userRef.update(
+                        mapOf(
+                            "role" to staffRole.name,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+
             appendAdminLog(
                 actorId = actorId,
                 actorEmail = actorEmail,
                 action = AdminAuditAction.GRANT_ADMIN,
                 targetId = cleanUid,
-                details = "Concedeu acesso admin para $cleanEmail"
+                details = "Definiu nível ${staffRole.label} para $cleanEmail"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1484,17 +1510,32 @@ class PartyRepository(
         targetEmail: String,
         actorEmail: String
     ): Result<Unit> {
-        val path = "admins/$targetUserId"
+        val cleanUid = targetUserId.trim().take(128)
+        val path = "admins/$cleanUid"
         return try {
             val actorId = requireUserId()
-            require(targetUserId != actorId) { "Você não pode revogar seu próprio registro ativo." }
-            db.collection("admins").document(targetUserId).delete().await()
+            require(cleanUid != actorId) { "Você não pode revogar seu próprio registro ativo." }
+            db.collection("admins").document(cleanUid).delete().await()
+
+            // Reset mirrored UserProfile role back to standard USER if profile exists
+            runCatching {
+                val userRef = db.collection("users").document(cleanUid)
+                if (userRef.get().await().exists()) {
+                    userRef.update(
+                        mapOf(
+                            "role" to UserRole.USER.name,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+
             appendAdminLog(
                 actorId = actorId,
                 actorEmail = actorEmail,
                 action = AdminAuditAction.REVOKE_ADMIN,
-                targetId = targetUserId.take(128),
-                details = "Revogou acesso admin de ${targetEmail.ifBlank { targetUserId }.take(80)}"
+                targetId = cleanUid,
+                details = "Revogou permissão administrativa de ${targetEmail.ifBlank { cleanUid }.take(80)}"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {

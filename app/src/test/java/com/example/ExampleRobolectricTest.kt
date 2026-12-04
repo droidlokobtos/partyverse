@@ -453,6 +453,148 @@ class ExampleRobolectricTest {
         )
         assertEquals(listOf(rocket), com.example.data.filterVirtualGifts(catalog, query = "g2", statusFilter = 0))
     }
+
+    @Test
+    fun `unified activity logs merge coin transactions and critical moderator actions accurately`() {
+        val blockLog = com.example.data.AdminAuditLog(
+            id = "log_block",
+            actorId = "admin1",
+            actorEmail = "wesleiwilliamemprego@gmail.com",
+            action = com.example.data.AdminAuditAction.BLOCK_USER.name,
+            targetId = "u_spam",
+            details = "Bloqueou BobSpam: Spam no chat",
+            createdAt = com.google.firebase.Timestamp(2000L, 0)
+        )
+        val configLog = com.example.data.AdminAuditLog(
+            id = "log_cfg",
+            actorId = "admin1",
+            actorEmail = "wesleiwilliamemprego@gmail.com",
+            action = com.example.data.AdminAuditAction.UPDATE_CONFIG.name,
+            targetId = "global",
+            details = "Ativou 2x XP",
+            createdAt = com.google.firebase.Timestamp(1000L, 0)
+        )
+        val deductTx = com.example.data.CoinTransaction(
+            id = "tx_deduct",
+            userId = "u_spam",
+            userNickname = "BobSpam",
+            type = com.example.data.CoinTransactionType.ADMIN_DEDUCT.name,
+            amountDelta = -150L,
+            balanceAfter = 100L,
+            description = "Estorno de moedas pela moderação",
+            actorId = "admin1",
+            createdAt = com.google.firebase.Timestamp(3000L, 0)
+        )
+        val winTx = com.example.data.CoinTransaction(
+            id = "tx_win",
+            userId = "u_alice",
+            userNickname = "AliceNeon",
+            type = com.example.data.CoinTransactionType.MATCH_REWARD.name,
+            amountDelta = 80L,
+            balanceAfter = 330L,
+            description = "Vitória em Pegue o Mic",
+            createdAt = com.google.firebase.Timestamp(1500L, 0)
+        )
+
+        val unified = com.example.data.buildUnifiedActivityLogs(
+            adminLogs = listOf(configLog, blockLog),
+            coinTransactions = listOf(winTx, deductTx)
+        )
+        assertEquals(4, unified.size)
+        // Sorted chronologically descending: 3000 -> 2000 -> 1500 -> 1000
+        assertEquals(listOf("coin_tx_deduct", "audit_log_block", "coin_tx_win", "audit_log_cfg"), unified.map { it.id })
+
+        val onlyModeration = com.example.data.filterUnifiedActivityLogs(
+            items = unified,
+            query = "",
+            categoryFilter = com.example.data.ActivityLogCategory.MODERATOR_CRITICAL
+        )
+        assertEquals(listOf("audit_log_block"), onlyModeration.map { it.id })
+
+        val onlyCoins = com.example.data.filterUnifiedActivityLogs(
+            items = unified,
+            query = "",
+            categoryFilter = com.example.data.ActivityLogCategory.COIN_TRANSACTION
+        )
+        assertEquals(listOf("coin_tx_deduct", "coin_tx_win"), onlyCoins.map { it.id })
+
+        val onlyCritical = com.example.data.filterUnifiedActivityLogs(
+            items = unified,
+            query = "",
+            onlyCritical = true
+        )
+        assertEquals(listOf("coin_tx_deduct", "audit_log_block"), onlyCritical.map { it.id })
+
+        val byQuery = com.example.data.filterUnifiedActivityLogs(
+            items = unified,
+            query = "alice"
+        )
+        assertEquals(listOf("coin_tx_win"), byQuery.map { it.id })
+    }
+
+    @Test
+    fun `rbac UserRole hierarchy enforces access bounds and resolves user table roles`() {
+        val userRole = com.example.data.UserRole.fromRaw("UNKNOWN")
+        val modRole = com.example.data.UserRole.fromRaw("MODERATOR")
+        val adminRole = com.example.data.UserRole.fromRaw("ADMIN")
+        val superRole = com.example.data.UserRole.fromRaw("SUPER_ADMIN")
+
+        assertEquals(com.example.data.UserRole.USER, userRole)
+        assertEquals(com.example.data.UserRole.MODERATOR, modRole)
+        assertEquals(com.example.data.UserRole.ADMIN, adminRole)
+        assertEquals(com.example.data.UserRole.SUPER_ADMIN, superRole)
+
+        assertFalse(userRole.canAccessAdminPanel)
+        assertTrue(modRole.canAccessAdminPanel)
+        assertTrue(modRole.canModerateContent)
+        assertTrue(modRole.canViewActivityLogs)
+        assertFalse(modRole.canManageEconomyAndGifts)
+        assertFalse(modRole.canManageGlobalConfig)
+        assertFalse(modRole.canManageRoles)
+
+        assertTrue(adminRole.canManageEconomyAndGifts)
+        assertTrue(adminRole.canManageGlobalConfig)
+        assertFalse(adminRole.canManageRoles)
+
+        assertTrue(superRole.canManageRoles)
+
+        // Target moderation checks prevent lower ranks from moderating equal/higher ranks
+        assertTrue(modRole.canModerateTarget(com.example.data.UserRole.USER))
+        assertFalse(modRole.canModerateTarget(com.example.data.UserRole.MODERATOR))
+        assertFalse(modRole.canModerateTarget(com.example.data.UserRole.ADMIN))
+
+        assertTrue(adminRole.canModerateTarget(com.example.data.UserRole.MODERATOR))
+        assertFalse(adminRole.canModerateTarget(com.example.data.UserRole.ADMIN))
+        assertFalse(adminRole.canModerateTarget(com.example.data.UserRole.SUPER_ADMIN))
+
+        assertTrue(superRole.canModerateTarget(com.example.data.UserRole.ADMIN))
+        assertTrue(superRole.canModerateTarget(com.example.data.UserRole.SUPER_ADMIN))
+
+        // Role resolution across UserProfile, AdminMember, and active current user
+        val player = UserProfile(id = "u_player", userId = "u_player", nickname = "Jogador1", role = "USER")
+        val modProfile = UserProfile(id = "u_mod", userId = "u_mod", nickname = "ModLina", role = "USER")
+        val adminProfile = UserProfile(id = "u_adm", userId = "u_adm", nickname = "AdminCaio", role = "ADMIN")
+        val ownerProfile = UserProfile(id = "u_owner", userId = "u_owner", nickname = "Dono", role = "USER")
+
+        val rows = com.example.data.buildAdminUserRows(
+            users = listOf(player, modProfile, adminProfile, ownerProfile),
+            leaderboard = emptyList(),
+            blockedUsers = emptyList(),
+            admins = listOf(
+                com.example.data.AdminMember(userId = "u_mod", email = "mod@party.app", role = "MODERATOR"),
+                com.example.data.AdminMember(userId = "u_adm", email = "adm@party.app", role = "ADMIN")
+            ),
+            currentUserId = "u_owner",
+            currentUserRole = com.example.data.UserRole.SUPER_ADMIN
+        ).associateBy { it.userId }
+
+        assertEquals(com.example.data.UserRole.USER, rows["u_player"]?.role)
+        assertEquals(com.example.data.UserRole.MODERATOR, rows["u_mod"]?.role)
+        assertEquals(com.example.data.UserRole.ADMIN, rows["u_adm"]?.role)
+        assertEquals(com.example.data.UserRole.SUPER_ADMIN, rows["u_owner"]?.role)
+    }
 }
+
+
 
 
