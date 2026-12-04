@@ -102,7 +102,7 @@ fun DrawGuessScreen(
 
     val totalRounds = 4
     val prompts = remember {
-        val sketchable = PartyGameContent.drawPrompts.filter { it.botStrokes.isNotEmpty() }.shuffled()
+        val sketchable = PartyGameContent.drawPrompts.filter { it.sketchStrokes.isNotEmpty() }.shuffled()
         val anyWords = PartyGameContent.drawPrompts.shuffled()
         listOf(
             anyWords[0],
@@ -148,7 +148,7 @@ fun DrawGuessScreen(
         roundBanner = banner
     }
 
-    // Countdown timer + bot simulation
+    // Countdown timer & procedural sketch playback for solo guessing rounds
     LaunchedEffect(round, gameEnded, roundBanner) {
         if (gameEnded) return@LaunchedEffect
         if (roundBanner != null) {
@@ -159,7 +159,7 @@ fun DrawGuessScreen(
                 onFinishGame(
                     score,
                     roundsWon >= 2,
-                    "Fez $score pts e acertou $roundsWon/$totalRounds rodadas no Desenhe & Adivinhe!"
+                    "Fez $score pts e concluiu $roundsWon/$totalRounds rodadas no Desenhe & Adivinhe!"
                 )
             } else {
                 round++
@@ -171,11 +171,10 @@ fun DrawGuessScreen(
             return@LaunchedEffect
         }
 
-        // If Bot is drawing this round, animate its procedural strokes smoothly
         if (!isPlayerDrawing) {
             localStrokes.clear()
-            feed.add("🎨 ${PartyGameContent.partyBots[round % PartyGameContent.partyBots.size].name} começou a desenhar! (${currentPrompt.category})")
-            val strokes = currentPrompt.botStrokes
+            feed.add("🎨 Desafio da rodada: adivinhe o desenho! (${currentPrompt.category})")
+            val strokes = currentPrompt.sketchStrokes
             var strokeIdx = 0
             while (timeLeft > 0 && roundBanner == null && !gameEnded) {
                 if (strokeIdx < strokes.size) {
@@ -195,23 +194,9 @@ fun DrawGuessScreen(
             while (timeLeft > 0 && roundBanner == null && !gameEnded) {
                 delay(1000)
                 timeLeft--
-                // Bots react intelligently once player has drawn at least 2 strokes
-                if (liveRoomCode == null && localStrokes.size >= 2) {
-                    if (timeLeft == 25) {
-                        feed.add("LunaNeon: Hmm... parece algo de ${currentPrompt.category.lowercase()}!")
-                    } else if (timeLeft == 19 && localStrokes.size >= 3) {
-                        feed.add("KaioBeats: Eu sei! É ${currentPrompt.word}!! 🎉")
-                        advanceRound(140 + timeLeft * 3, "KaioBeats acertou seu desenho! +${140 + timeLeft * 3} pts", true)
-                        return@LaunchedEffect
-                    } else if (timeLeft == 11) {
-                        feed.add("MayaStar: Acertou na mosca: ${currentPrompt.word}! ✨")
-                        advanceRound(110 + timeLeft * 2, "MayaStar adivinhou ${currentPrompt.word}!", true)
-                        return@LaunchedEffect
-                    }
-                }
             }
             if (timeLeft <= 0 && roundBanner == null) {
-                val earned = if (localStrokes.isNotEmpty()) 70 else 20
+                val earned = if (localStrokes.size >= 2) 100 + (localStrokes.size * 10).coerceAtMost(60) else 25
                 advanceRound(earned, "Fim da rodada! Palavra: ${currentPrompt.word}", localStrokes.size >= 2)
             }
         }
@@ -370,7 +355,7 @@ fun DrawGuessScreen(
                     }
                 }
 
-                // Draw local/bot strokes
+                // Draw local strokes
                 localStrokes.forEach { stroke ->
                     drawNormalizedStroke(stroke.points, stroke.color, stroke.width)
                 }
@@ -439,6 +424,22 @@ fun DrawGuessScreen(
                     modifier = Modifier.testTag("draw_clear_btn")
                 ) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Limpar", tint = NeonMagenta)
+                }
+                if (liveRoomCode == null && roundBanner == null) {
+                    Button(
+                        onClick = {
+                            val earned = 80 + (localStrokes.size * 15).coerceAtMost(100)
+                            advanceRound(earned, "Arte concluída! +$earned pts", true)
+                        },
+                        enabled = localStrokes.size >= 2,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = VictoryMint, contentColor = NightVoid),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("draw_finish_round_btn")
+                    ) {
+                        Text("Concluir", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }

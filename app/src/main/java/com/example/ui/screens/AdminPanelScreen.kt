@@ -3,15 +3,13 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,23 +19,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.MonetizationOn
-import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -46,20 +37,16 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
@@ -76,16 +63,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.AdminAuditLog
 import com.example.data.AdminMember
 import com.example.data.AdminUserRow
@@ -101,19 +82,16 @@ import com.example.data.PlatformConfig
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.VirtualGift
-import com.example.data.filterAdminUserRows
 import com.example.ui.components.GiftEffectOverlay
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LiveBadge
 import com.example.ui.components.NeonStatPill
-import com.example.ui.components.PartyAvatar
 import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.ArcadeGold
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.NightSurface
-import com.example.ui.theme.NightSurfaceVariant
 import com.example.ui.theme.NightVoid
 import com.example.ui.theme.VictoryMint
 import java.text.SimpleDateFormat
@@ -179,28 +157,34 @@ fun AdminPanelScreen(
     BackHandler { onBack() }
 
     if (!isAdmin) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(NightVoid)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            GlassCard(borderColor = AlertCoral.copy(alpha = 0.6f)) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(Icons.Rounded.Security, contentDescription = null, tint = AlertCoral, modifier = Modifier.size(44.dp))
-                    Text("Acesso restrito", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                    Text(
-                        "Somente contas verificadas pela administração podem abrir este painel.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(onClick = onBack, modifier = Modifier.height(48.dp)) {
-                        Text("Voltar")
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = NightVoid,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassCard(borderColor = AlertCoral.copy(alpha = 0.6f)) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Security, contentDescription = null, tint = AlertCoral, modifier = Modifier.size(44.dp))
+                        Text("Acesso restrito", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                        Text(
+                            "Somente contas verificadas pela administração podem abrir este painel.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(onClick = onBack, modifier = Modifier.height(48.dp)) {
+                            Text("Voltar")
+                        }
                     }
                 }
             }
@@ -225,159 +209,138 @@ fun AdminPanelScreen(
     val admins = (adminMembersState as? UiState.Success)?.data ?: emptyList()
     val logs = (adminLogsState as? UiState.Success)?.data ?: emptyList()
 
+    val tabTitles = listOf(
+        "Dashboard",
+        "Economia",
+        "Presentes (${gifts.size})",
+        "Salas (${rooms.size})",
+        "Config Global",
+        "Palcos 3D (${stages.size})",
+        "Equipe & Logs"
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(NightVoid)
             .testTag("admin_panel_screen")
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("admin_back_btn")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = Color.White)
-                    }
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.admin_panel_title),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color.White
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = NightVoid,
+            contentColor = Color.White,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column(modifier = Modifier.background(NightVoid)) {
+                    AdminDashboardTopAppBar(
+                        actorEmail = actorEmail,
+                        busyAction = busyAction,
+                        onBack = onBack
+                    )
+                    ScrollableTabRow(
+                        selectedTabIndex = selectedTab,
+                        edgePadding = 12.dp,
+                        containerColor = NightSurface,
+                        contentColor = ArcadeGold,
+                        indicator = { positions ->
+                            TabRowDefaults.SecondaryIndicator(
+                                modifier = Modifier.tabIndicatorOffset(positions[selectedTab]),
+                                color = ArcadeGold
                             )
-                            LiveBadge(text = "M3 ADMIN", accent = ArcadeGold)
                         }
-                        Text(
-                            text = actorEmail?.takeIf { it.isNotBlank() } ?: stringResource(R.string.admin_panel_subtitle),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NeonCyan,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    ) {
+                        tabTitles.forEachIndexed { index, title ->
+                            Tab(
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                text = {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                },
+                                selectedContentColor = ArcadeGold,
+                                unselectedContentColor = Color(0xFF9C94C4),
+                                modifier = Modifier.testTag("admin_tab_$index")
+                            )
+                        }
                     }
                 }
-                if (busyAction) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = ArcadeGold)
-                } else {
-                    Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = ArcadeGold)
-                }
             }
-
-            // Scrollable Material 3 Tabs
-            val tabTitles = listOf(
-                "Dashboard",
-                "Economia",
-                "Presentes (${gifts.size})",
-                "Salas (${rooms.size})",
-                "Config Global",
-                "Palcos 3D (${stages.size})",
-                "Equipe & Logs"
-            )
-            ScrollableTabRow(
-                selectedTabIndex = selectedTab,
-                edgePadding = 12.dp,
-                containerColor = NightSurface,
-                contentColor = ArcadeGold,
-                indicator = { positions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(positions[selectedTab]),
-                        color = ArcadeGold
-                    )
-                }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
             ) {
-                tabTitles.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                when (selectedTab) {
+                    0 -> AdminDashboardOverviewContent(
+                        currentUserId = currentUserId,
+                        platformConfig = platformConfig,
+                        usersState = usersState,
+                        userRows = userRows,
+                        roomsState = roomsState,
+                        statusFilter = userStatusFilter,
+                        onChangeStatusFilter = { userStatusFilter = it },
+                        onOpenRoomsTab = { selectedTab = 3 },
+                        onOpenGlobalTab = { selectedTab = 4 },
+                        onOpenEconomyForUser = { uid ->
+                            preselectedEconomyUserId = uid
+                            selectedTab = 1
                         },
-                        selectedContentColor = ArcadeGold,
-                        unselectedContentColor = Color(0xFF9C94C4),
-                        modifier = Modifier.testTag("admin_tab_$index")
+                        onRequestBlockUser = { user ->
+                            blockReasonInput = "Violação das regras da comunidade"
+                            userPendingBlock = user
+                        },
+                        onRequestUnblockUser = { user -> userPendingUnblock = user },
+                        onToggleRankingVisibility = onToggleUserRankingVisibility
+                    )
+
+                    1 -> AdminEconomyTab(
+                        economyConfig = economyConfig,
+                        userRows = userRows,
+                        coinTransactionsState = coinTransactionsState,
+                        preselectedUserId = preselectedEconomyUserId,
+                        busyAction = busyAction,
+                        onSaveEconomyConfig = onSaveEconomyConfig,
+                        onAdjustUserCoins = onAdjustUserCoins
+                    )
+
+                    2 -> AdminGiftsTab(
+                        giftsState = giftsState,
+                        busyAction = busyAction,
+                        onSaveGift = onSaveGift,
+                        onToggleGiftActive = onToggleGiftActive,
+                        onDeleteGift = { gift -> giftPendingDelete = gift },
+                        onSeedDefaultGifts = onSeedDefaultGifts,
+                        onPreviewEffect = { previewEvent -> previewGiftEvent = previewEvent }
+                    )
+
+                    3 -> AdminRoomsTab(
+                        roomsState = roomsState,
+                        onRequestCloseRoom = { roomPendingClose = it }
+                    )
+
+                    4 -> AdminGlobalConfigTab(
+                        platformConfig = platformConfig,
+                        busyAction = busyAction,
+                        onSave = onSaveGlobalConfig
+                    )
+
+                    5 -> AdminStagesModerationTab(
+                        stagesState = stagesState,
+                        onToggleStageVisibility = onToggleStageVisibility,
+                        onRequestDeleteStage = { stagePendingDelete = it }
+                    )
+
+                    else -> AdminTeamAndLogsTab(
+                        admins = admins,
+                        logs = logs,
+                        busyAction = busyAction,
+                        onGrantCoAdmin = onGrantCoAdmin,
+                        onRevokeCoAdmin = onRevokeCoAdmin
                     )
                 }
-            }
-
-            when (selectedTab) {
-                0 -> AdminDashboardOverviewTab(
-                    currentUserId = currentUserId,
-                    platformConfig = platformConfig,
-                    usersLoading = usersState is UiState.Loading,
-                    userRows = userRows,
-                    rooms = rooms,
-                    statusFilter = userStatusFilter,
-                    onChangeStatusFilter = { userStatusFilter = it },
-                    onOpenRoomsTab = { selectedTab = 3 },
-                    onOpenGlobalTab = { selectedTab = 4 },
-                    onOpenEconomyForUser = { uid ->
-                        preselectedEconomyUserId = uid
-                        selectedTab = 1
-                    },
-                    onRequestBlockUser = { user ->
-                        blockReasonInput = "Violação das regras da comunidade"
-                        userPendingBlock = user
-                    },
-                    onRequestUnblockUser = { user -> userPendingUnblock = user },
-                    onToggleRankingVisibility = onToggleUserRankingVisibility
-                )
-
-                1 -> AdminEconomyTab(
-                    economyConfig = economyConfig,
-                    userRows = userRows,
-                    coinTransactionsState = coinTransactionsState,
-                    preselectedUserId = preselectedEconomyUserId,
-                    busyAction = busyAction,
-                    onSaveEconomyConfig = onSaveEconomyConfig,
-                    onAdjustUserCoins = onAdjustUserCoins
-                )
-
-                2 -> AdminGiftsTab(
-                    giftsState = giftsState,
-                    busyAction = busyAction,
-                    onSaveGift = onSaveGift,
-                    onToggleGiftActive = onToggleGiftActive,
-                    onDeleteGift = { gift -> giftPendingDelete = gift },
-                    onSeedDefaultGifts = onSeedDefaultGifts,
-                    onPreviewEffect = { previewEvent -> previewGiftEvent = previewEvent }
-                )
-
-                3 -> AdminRoomsTab(
-                    roomsState = roomsState,
-                    onRequestCloseRoom = { roomPendingClose = it }
-                )
-
-                4 -> AdminGlobalConfigTab(
-                    platformConfig = platformConfig,
-                    busyAction = busyAction,
-                    onSave = onSaveGlobalConfig
-                )
-
-                5 -> AdminStagesModerationTab(
-                    stagesState = stagesState,
-                    onToggleStageVisibility = onToggleStageVisibility,
-                    onRequestDeleteStage = { stagePendingDelete = it }
-                )
-
-                else -> AdminTeamAndLogsTab(
-                    admins = admins,
-                    logs = logs,
-                    busyAction = busyAction,
-                    onGrantCoAdmin = onGrantCoAdmin,
-                    onRevokeCoAdmin = onRevokeCoAdmin
-                )
             }
         }
 
@@ -559,516 +522,7 @@ fun AdminPanelScreen(
     }
 }
 
-@Composable
-private fun AdminDashboardOverviewTab(
-    currentUserId: String,
-    platformConfig: PlatformConfig,
-    usersLoading: Boolean,
-    userRows: List<AdminUserRow>,
-    rooms: List<PartyRoom>,
-    statusFilter: Int,
-    onChangeStatusFilter: (Int) -> Unit,
-    onOpenRoomsTab: () -> Unit,
-    onOpenGlobalTab: () -> Unit,
-    onOpenEconomyForUser: (String) -> Unit,
-    onRequestBlockUser: (AdminUserRow) -> Unit,
-    onRequestUnblockUser: (AdminUserRow) -> Unit,
-    onToggleRankingVisibility: (AdminUserRow) -> Unit
-) {
-    var searchQuery by remember { mutableStateOf("") }
-    val blockedCount = remember(userRows) { userRows.count { it.isBlocked } }
-    val activeUsersCount = (userRows.size - blockedCount).coerceAtLeast(0)
-    val onlineSeats = remember(rooms) { rooms.sumOf { it.currentPlayerCount } }
-    val filteredUsers = remember(userRows, searchQuery, statusFilter) {
-        filterAdminUserRows(userRows, searchQuery, statusFilter)
-    }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("admin_dashboard_tab"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Section: M3 Executive Metric Cards
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Visão Geral da Plataforma",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AdminMetricCard(
-                        title = "Total de Usuários",
-                        value = "${userRows.size}",
-                        subtitle = "$activeUsersCount ativos no app",
-                        icon = Icons.Rounded.People,
-                        accent = NeonCyan,
-                        onClick = { onChangeStatusFilter(0) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_total_users")
-                    )
-                    AdminMetricCard(
-                        title = "Salas Ativas",
-                        value = "${rooms.size}",
-                        subtitle = "$onlineSeats jogadores online",
-                        icon = Icons.Rounded.MeetingRoom,
-                        accent = VictoryMint,
-                        onClick = onOpenRoomsTab,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_active_rooms")
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AdminMetricCard(
-                        title = "Contas Bloqueadas",
-                        value = "$blockedCount",
-                        subtitle = if (blockedCount == 0) "Comunidade saudável" else "Toque para filtrar",
-                        icon = Icons.Rounded.Block,
-                        accent = if (blockedCount > 0) AlertCoral else NeonMagenta,
-                        onClick = { onChangeStatusFilter(2) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_blocked_users")
-                    )
-                    AdminMetricCard(
-                        title = "Evento Global",
-                        value = "${platformConfig.effectiveXpMultiplier}x XP",
-                        subtitle = if (platformConfig.roomsCreationEnabled) "Salas liberadas" else "Salas pausadas",
-                        icon = Icons.Rounded.Bolt,
-                        accent = ArcadeGold,
-                        onClick = onOpenGlobalTab,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_xp_event")
-                    )
-                }
-            }
-        }
-
-        // Section: Material 3 User Management Table Card
-        item {
-            ElevatedCard(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.elevatedCardColors(containerColor = NightSurface),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("admin_users_table_card")
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Gerenciamento de Usuários",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Tabela em tempo real com bloqueio instantâneo e controle de ranking",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        LiveBadge(text = "${filteredUsers.size}", accent = NeonCyan)
-                    }
-
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NeonCyan) },
-                        placeholder = { Text("Filtrar por apelido ou UID") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_user_search_input")
-                    )
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val filters = listOf(
-                            Triple(0, "Todos (${userRows.size})", NeonCyan),
-                            Triple(1, "Ativos ($activeUsersCount)", VictoryMint),
-                            Triple(2, "Bloqueados ($blockedCount)", AlertCoral)
-                        )
-                        items(filters) { (id, label, accent) ->
-                            FilterChip(
-                                selected = statusFilter == id,
-                                onClick = { onChangeStatusFilter(id) },
-                                label = { Text(label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = accent.copy(alpha = 0.22f),
-                                    selectedLabelColor = accent
-                                ),
-                                modifier = Modifier.testTag("admin_user_filter_$id")
-                            )
-                        }
-                    }
-
-                    if (usersLoading && userRows.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 28.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = NeonCyan)
-                        }
-                    } else if (filteredUsers.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = NightSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Nenhum usuário corresponde ao filtro atual.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(20.dp)
-                            )
-                        }
-                    } else {
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val tableScroll = rememberScrollState()
-                            val minTableWidth = 620.dp
-                            val effectiveWidth = if (maxWidth > minTableWidth) maxWidth else minTableWidth
-
-                            Column(
-                                modifier = Modifier
-                                    .horizontalScroll(tableScroll)
-                                    .width(effectiveWidth)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(NightVoid.copy(alpha = 0.55f))
-                                    .testTag("admin_users_data_table")
-                            ) {
-                                // Table Header
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(NightSurfaceVariant.copy(alpha = 0.9f))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "USUÁRIO",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NeonCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(2.2f)
-                                    )
-                                    Text(
-                                        text = "NÍVEL / XP",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NeonCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1.2f)
-                                    )
-                                    Text(
-                                        text = "STATUS",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NeonCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1.1f)
-                                    )
-                                    Text(
-                                        text = "RANKING",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NeonCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1.0f)
-                                    )
-                                    Text(
-                                        text = "BLOQUEIO",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NeonCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1.5f)
-                                    )
-                                }
-
-                                // Table Rows
-                                filteredUsers.forEachIndexed { index, user ->
-                                    if (index > 0) {
-                                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-                                    }
-                                    val isSelf = user.userId == currentUserId
-                                    val rowTint = when {
-                                        user.isBlocked -> AlertCoral.copy(alpha = 0.08f)
-                                        index % 2 == 1 -> NightSurfaceVariant.copy(alpha = 0.25f)
-                                        else -> Color.Transparent
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(rowTint)
-                                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                                            .testTag("admin_user_row_${user.userId}"),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        // Column 1: User Avatar + Name + UID
-                                        Row(
-                                            modifier = Modifier
-                                                .weight(2.2f)
-                                                .padding(end = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            PartyAvatar(config = user.avatar, size = 36.dp)
-                                            Column {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = user.nickname,
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        color = Color.White,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    if (user.isAdminMember || isSelf) {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(6.dp),
-                                                            color = ArcadeGold.copy(alpha = 0.2f)
-                                                        ) {
-                                                            Text(
-                                                                text = if (isSelf) "VOCÊ" else "ADMIN",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = ArcadeGold,
-                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                                Text(
-                                                    text = "UID: ${user.userId.take(10)}…",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1
-                                                )
-                                                user.blocked?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
-                                                    Text(
-                                                        text = reason,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = AlertCoral,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        // Column 2: Level / XP / Coins
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1.2f)
-                                                .clickable { onOpenEconomyForUser(user.userId) }
-                                        ) {
-                                            Text(
-                                                text = "Nível ${user.level}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White
-                                            )
-                                            Text(
-                                                text = "${user.xp} XP • ${user.coins} 🪙",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = ArcadeGold,
-                                                maxLines = 1
-                                            )
-                                        }
-
-                                        // Column 3: Status Pill
-                                        Box(modifier = Modifier.weight(1.1f)) {
-                                            val statusColor = if (user.isBlocked) AlertCoral else VictoryMint
-                                            Surface(
-                                                shape = RoundedCornerShape(999.dp),
-                                                color = statusColor.copy(alpha = 0.18f),
-                                                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f))
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (user.isBlocked) Icons.Rounded.Block else Icons.Rounded.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = statusColor,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                    Text(
-                                                        text = if (user.isBlocked) "Bloqueado" else "Ativo",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = statusColor
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        // Column 4: Ranking Visibility Action
-                                        Box(modifier = Modifier.weight(1.0f)) {
-                                            val isVisible = user.publicLeaderboard
-                                            if (isVisible != null) {
-                                                OutlinedButton(
-                                                    onClick = { onToggleRankingVisibility(user) },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    contentPadding = PaddingValues(horizontal = 8.dp),
-                                                    modifier = Modifier.height(48.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                                                        contentDescription = if (isVisible) "Ocultar do ranking" else "Exibir no ranking",
-                                                        tint = if (isVisible) NeonCyan else AlertCoral,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            } else {
-                                                Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-
-                                        // Column 5: Block / Unblock Action Button
-                                        Box(modifier = Modifier.weight(1.5f)) {
-                                            if (user.isBlocked) {
-                                                FilledTonalButton(
-                                                    onClick = { onRequestUnblockUser(user) },
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                                        containerColor = VictoryMint.copy(alpha = 0.22f),
-                                                        contentColor = VictoryMint
-                                                    ),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp),
-                                                    modifier = Modifier
-                                                        .height(48.dp)
-                                                        .testTag("admin_unblock_btn_${user.userId}")
-                                                ) {
-                                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("Desbloquear", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                                }
-                                            } else {
-                                                FilledTonalButton(
-                                                    onClick = { onRequestBlockUser(user) },
-                                                    enabled = !isSelf,
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                                        containerColor = AlertCoral.copy(alpha = 0.22f),
-                                                        contentColor = AlertCoral,
-                                                        disabledContainerColor = NightSurfaceVariant.copy(alpha = 0.5f),
-                                                        disabledContentColor = Color.Gray
-                                                    ),
-                                                    contentPadding = PaddingValues(horizontal = 10.dp),
-                                                    modifier = Modifier
-                                                        .height(48.dp)
-                                                        .testTag("admin_block_btn_${user.userId}")
-                                                ) {
-                                                    Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text(
-                                                        text = if (isSelf) "Protegido" else "Bloquear",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item { Spacer(Modifier.height(12.dp)) }
-    }
-}
-
-@Composable
-private fun AdminMetricCard(
-    title: String,
-    value: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    ElevatedCard(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = NightSurface),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 5.dp),
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.20f), NightSurface.copy(alpha = 0.95f))
-                    )
-                )
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = accent.copy(alpha = 0.20f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                    }
-                }
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
 
 @Composable
 private fun AdminGlobalConfigTab(

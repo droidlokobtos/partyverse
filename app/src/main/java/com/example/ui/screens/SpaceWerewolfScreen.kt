@@ -53,11 +53,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.Sensors
 import com.example.data.AvatarConfig
 import com.example.data.PartyGameContent
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LiveBadge
-import com.example.ui.components.PartyAvatar
 import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.ArcadeGold
 import com.example.ui.theme.ElectricViolet
@@ -68,12 +68,11 @@ import com.example.ui.theme.NightVoid
 import com.example.ui.theme.VictoryMint
 import kotlin.random.Random
 
-private data class SpaceCrewmate(
-    val name: String,
-    val avatar: AvatarConfig,
-    val isImpostor: Boolean,
-    val roomSeen: String,
-    val alibi: String
+private data class SpaceModuleSensor(
+    val moduleName: String,
+    val isSabotaged: Boolean,
+    val roomLocation: String,
+    val telemetryLog: String
 )
 
 private enum class SpacePhase {
@@ -93,19 +92,25 @@ fun SpaceWerewolfScreen(
     BackHandler { onBack() }
 
     var seed by remember { mutableIntStateOf(Random.nextInt(10000)) }
-    val impostorIdx = remember(seed) { Random.nextInt(0, 4) }
+    val sabotagedIdx = remember(seed) { Random.nextInt(0, 4) }
 
-    val crew = remember(seed) {
+    val modules = remember(seed) {
         val rooms = PartyGameContent.spaceRooms
-        PartyGameContent.partyBots.take(4).mapIndexed { idx, bot ->
-            val isImp = idx == impostorIdx
-            val room = if (isImp) "Reator (luzes piscando!)" else rooms[(idx + 1) % rooms.size]
-            val alibi = if (isImp) {
-                "Eu juro que estava só olhando os cabos do Reator... não toquei na sabotagem!"
+        val moduleNames = listOf(
+            "Módulo de Energia",
+            "Módulo de Navegação",
+            "Módulo de Comunicação",
+            "Suporte de Vida"
+        )
+        moduleNames.mapIndexed { idx, name ->
+            val sabotaged = idx == sabotagedIdx
+            val room = if (sabotaged) "Reator (alerta crítico!)" else rooms[(idx + 1) % rooms.size]
+            val log = if (sabotaged) {
+                "Pico de tensão fora do padrão no circuito interno — requer isolamento imediato."
             } else {
-                "Estava calibrando o painel em $room junto com os sensores."
+                "Sensores calibrados e temperatura estável em $room."
             }
-            SpaceCrewmate(bot.name, bot.avatar, isImp, room, alibi)
+            SpaceModuleSensor(name, sabotaged, room, log)
         }
     }
 
@@ -357,22 +362,27 @@ fun SpaceWerewolfScreen(
 
                             else -> {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("📡 Radar da Tripulação", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                                    Text("Última localização detectada na nave:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    crew.forEach { member ->
+                                    Text("📡 Sensores da Nave", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                                    Text("Última leitura de telemetria por módulo:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    modules.forEach { module ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            PartyAvatar(config = member.avatar, size = 36.dp)
+                                            Icon(
+                                                imageVector = Icons.Rounded.Sensors,
+                                                contentDescription = null,
+                                                tint = if (module.roomLocation.contains("alerta")) AlertCoral else NeonCyan,
+                                                modifier = Modifier.size(26.dp)
+                                            )
                                             Spacer(Modifier.width(10.dp))
-                                            Text(member.name, style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
+                                            Text(module.moduleName, style = MaterialTheme.typography.titleSmall, color = Color.White, modifier = Modifier.weight(1f))
                                             Text(
-                                                text = member.roomSeen,
+                                                text = module.roomLocation,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (member.roomSeen.contains("piscando")) AlertCoral else NeonCyan
+                                                color = if (module.roomLocation.contains("alerta")) AlertCoral else NeonCyan
                                             )
                                         }
                                     }
@@ -380,7 +390,7 @@ fun SpaceWerewolfScreen(
                             }
                         }
 
-                        // Emergency Meeting Trigger
+                        // Emergency Diagnostic Trigger
                         Button(
                             onClick = { phase = SpacePhase.MEETING_VOTE },
                             shape = RoundedCornerShape(16.dp),
@@ -392,7 +402,7 @@ fun SpaceWerewolfScreen(
                         ) {
                             Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("REUNIÃO DE EMERGÊNCIA", style = MaterialTheme.typography.titleMedium)
+                            Text("ISOLAMENTO DE EMERGÊNCIA", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
@@ -400,7 +410,7 @@ fun SpaceWerewolfScreen(
 
             SpacePhase.MEETING_VOTE -> {
                 Text(
-                    text = "Leia os álibis e escolha quem será ejetado no espaço:",
+                    text = "Analise a telemetria e isole o módulo sabotado:",
                     style = MaterialTheme.typography.titleSmall,
                     color = AlertCoral
                 )
@@ -408,7 +418,7 @@ fun SpaceWerewolfScreen(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    itemsIndexed(crew) { idx, member ->
+                    itemsIndexed(modules) { idx, module ->
                         val selected = idx == selectedSuspect
                         GlassCard(
                             borderColor = if (selected) AlertCoral else Color.White.copy(alpha = 0.14f),
@@ -424,11 +434,16 @@ fun SpaceWerewolfScreen(
                                     .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                PartyAvatar(config = member.avatar, size = 48.dp)
+                                Icon(
+                                    imageVector = Icons.Rounded.Sensors,
+                                    contentDescription = null,
+                                    tint = if (selected) AlertCoral else NeonCyan,
+                                    modifier = Modifier.size(36.dp)
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${member.name} • ${member.roomSeen}", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                    Text("\"${member.alibi}\"", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${module.moduleName} • ${module.roomLocation}", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                    Text(module.telemetryLog, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -447,12 +462,12 @@ fun SpaceWerewolfScreen(
                     }
                     Button(
                         onClick = {
-                            val chosen = crew[selectedSuspect]
-                            if (chosen.isImpostor) {
-                                finishSpaceMatch(true, "${chosen.name} era o Impostor! A tripulação venceu!", 320 + tasksCompleted * 40)
+                            val chosen = modules[selectedSuspect]
+                            if (chosen.isSabotaged) {
+                                finishSpaceMatch(true, "${chosen.moduleName} foi isolado com sucesso!", 320 + tasksCompleted * 40)
                             } else {
-                                val realImp = crew[impostorIdx].name
-                                finishSpaceMatch(false, "${chosen.name} era inocente! O verdadeiro Impostor era $realImp.", 100 + tasksCompleted * 25)
+                                val realSabotaged = modules[sabotagedIdx].moduleName
+                                finishSpaceMatch(false, "${chosen.moduleName} estava intacto! A sabotagem estava em $realSabotaged.", 100 + tasksCompleted * 25)
                             }
                         },
                         enabled = selectedSuspect >= 0,
@@ -465,7 +480,7 @@ fun SpaceWerewolfScreen(
                     ) {
                         Icon(Icons.Rounded.RocketLaunch, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("EJETAR")
+                        Text("ISOLAR")
                     }
                 }
             }

@@ -4,7 +4,7 @@ data class DrawWordPrompt(
     val word: String,
     val category: String,
     val hint: String,
-    val botStrokes: List<List<Pair<Float, Float>>> = emptyList()
+    val sketchStrokes: List<List<Pair<Float, Float>>> = emptyList()
 )
 
 data class SpyWordPair(
@@ -22,30 +22,15 @@ data class QuizQuestion(
     val correctIndex: Int
 )
 
-data class BotPlayer(
-    val id: String,
-    val name: String,
-    val avatar: AvatarConfig,
-    val personality: String
-)
-
 object PartyGameContent {
 
-    val partyBots: List<BotPlayer> = listOf(
-        BotPlayer("bot_luna", "LunaNeon", AvatarConfig(1, 3, 5, 1, 2, 1, 1), "Criativa"),
-        BotPlayer("bot_kaio", "KaioBeats", AvatarConfig(3, 1, 0, 2, 1, 2, 0), "Rápido"),
-        BotPlayer("bot_maya", "MayaStar", AvatarConfig(2, 4, 4, 3, 3, 3, 2), "Detetive"),
-        BotPlayer("bot_theo", "TheoPixel", AvatarConfig(0, 2, 2, 0, 4, 4, 3), "Estrategista"),
-        BotPlayer("bot_zoe", "ZoeVibe", AvatarConfig(4, 5, 6, 4, 0, 5, 4), "Animada")
-    )
-
-    // Words with normalized procedural stroke paths so bots can actually sketch live on canvas!
+    // Palavras com traços vetoriais normalizados para desafios solo de desenho e adivinhação
     val drawPrompts: List<DrawWordPrompt> = listOf(
         DrawWordPrompt(
             word = "CASA",
             category = "Lugares",
             hint = "Tem telhado, porta e janela",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.25f to 0.50f, 0.50f to 0.22f, 0.75f to 0.50f),
                 listOf(0.30f to 0.50f, 0.30f to 0.80f, 0.70f to 0.80f, 0.70f to 0.50f),
                 listOf(0.45f to 0.80f, 0.45f to 0.62f, 0.55f to 0.62f, 0.55f to 0.80f)
@@ -55,7 +40,7 @@ object PartyGameContent {
             word = "SOL",
             category = "Natureza",
             hint = "Brilha forte no céu de dia",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.50f to 0.35f, 0.62f to 0.40f, 0.65f to 0.52f, 0.58f to 0.63f, 0.44f to 0.63f, 0.35f to 0.52f, 0.38f to 0.40f, 0.50f to 0.35f),
                 listOf(0.50f to 0.28f, 0.50f to 0.16f),
                 listOf(0.50f to 0.70f, 0.50f to 0.82f),
@@ -69,7 +54,7 @@ object PartyGameContent {
             word = "CORACAO",
             category = "Símbolos",
             hint = "Símbolo universal do amor",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.50f to 0.38f, 0.38f to 0.25f, 0.24f to 0.34f, 0.26f to 0.52f, 0.50f to 0.78f),
                 listOf(0.50f to 0.38f, 0.62f to 0.25f, 0.76f to 0.34f, 0.74f to 0.52f, 0.50f to 0.78f)
             )
@@ -78,7 +63,7 @@ object PartyGameContent {
             word = "ARVORE",
             category = "Natureza",
             hint = "Tem tronco e muitas folhas",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.46f to 0.82f, 0.46f to 0.52f),
                 listOf(0.54f to 0.82f, 0.54f to 0.52f),
                 listOf(0.30f to 0.52f, 0.25f to 0.36f, 0.38f to 0.24f, 0.52f to 0.20f, 0.66f to 0.26f, 0.75f to 0.40f, 0.68f to 0.52f, 0.30f to 0.52f)
@@ -88,7 +73,7 @@ object PartyGameContent {
             word = "PEIXE",
             category = "Animais",
             hint = "Nada no mar e tem nadadeiras",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.24f to 0.50f, 0.42f to 0.34f, 0.64f to 0.42f, 0.78f to 0.32f, 0.78f to 0.68f, 0.64f to 0.58f, 0.42f to 0.66f, 0.24f to 0.50f),
                 listOf(0.36f to 0.46f, 0.38f to 0.46f)
             )
@@ -97,7 +82,7 @@ object PartyGameContent {
             word = "ESTRELA",
             category = "Espaço",
             hint = "Brilha à noite no universo",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.50f to 0.18f, 0.60f to 0.78f, 0.22f to 0.40f, 0.78f to 0.40f, 0.40f to 0.78f, 0.50f to 0.18f)
             )
         ),
@@ -105,7 +90,7 @@ object PartyGameContent {
             word = "FOGUETE",
             category = "Espaço",
             hint = "Viaja para a lua e planetas",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.50f to 0.16f, 0.62f to 0.38f, 0.62f to 0.70f, 0.38f to 0.70f, 0.38f to 0.38f, 0.50f to 0.16f),
                 listOf(0.38f to 0.60f, 0.25f to 0.75f, 0.38f to 0.70f),
                 listOf(0.62f to 0.60f, 0.75f to 0.75f, 0.62f to 0.70f),
@@ -116,7 +101,7 @@ object PartyGameContent {
             word = "PIZZA",
             category = "Comida",
             hint = "Fatia triangular com queijo",
-            botStrokes = listOf(
+            sketchStrokes = listOf(
                 listOf(0.50f to 0.20f, 0.26f to 0.74f, 0.74f to 0.74f, 0.50f to 0.20f),
                 listOf(0.24f to 0.76f, 0.50f to 0.82f, 0.76f to 0.76f),
                 listOf(0.48f to 0.46f, 0.52f to 0.46f),
@@ -268,16 +253,6 @@ object PartyGameContent {
             correctIndex = 1,
             melodyHz = listOf(440.0, 493.88, 523.25, 659.25)
         )
-    )
-
-    val botChatReplies: List<String> = listOf(
-        "Bora puxar uma rodada de Desenhe & Adivinhe! 🎨",
-        "Quem topa um Pegue o Mic agora? 🎤",
-        "Essa sala tá animada demais! 🔥",
-        "Confesso que no Espião ninguém me descobre 👀",
-        "Manda o código PV pros amigos entrarem!",
-        "Tô pronto pro Duelo Relâmpago ⚡",
-        "Adorei esse avatar neon, muito estiloso! ✨"
     )
 
     data class PartyAchievement(

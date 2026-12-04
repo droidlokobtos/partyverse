@@ -372,3 +372,73 @@ fun defaultVirtualGiftSeeds(): List<VirtualGift> = listOf(
         active = true
     )
 )
+
+data class AdminDashboardMetrics(
+    val totalUsers: Int = 0,
+    val activeUsers: Int = 0,
+    val blockedUsers: Int = 0,
+    val activeRooms: Int = 0,
+    val totalRoomsInFirestore: Int = 0,
+    val onlinePlayersInRooms: Int = 0,
+    val roomsWithAvailableSpots: Int = 0,
+    val isUsersLoading: Boolean = false,
+    val isRoomsLoading: Boolean = false,
+    val usersError: String? = null,
+    val roomsError: String? = null
+) {
+    val isSyncing: Boolean get() = isUsersLoading || isRoomsLoading
+    val hasError: Boolean get() = usersError != null || roomsError != null
+}
+
+fun computeAdminDashboardMetrics(
+    usersState: UiState<List<UserProfile>>,
+    userRows: List<AdminUserRow>,
+    roomsState: UiState<List<PartyRoom>>
+): AdminDashboardMetrics {
+    val firestoreUsers = (usersState as? UiState.Success)?.data.orEmpty()
+    val blockedCount = userRows.count { it.isBlocked }
+    val totalUsersCount = maxOf(firestoreUsers.size, userRows.size)
+    val activeUsersCount = (totalUsersCount - blockedCount).coerceAtLeast(0)
+
+    val allRooms = (roomsState as? UiState.Success)?.data.orEmpty()
+    val liveRooms = allRooms.filter { it.openLobby && it.parsedStatus != RoomStatus.FINISHED }
+
+    return AdminDashboardMetrics(
+        totalUsers = totalUsersCount,
+        activeUsers = activeUsersCount,
+        blockedUsers = blockedCount,
+        activeRooms = liveRooms.size,
+        totalRoomsInFirestore = allRooms.size,
+        onlinePlayersInRooms = liveRooms.sumOf { it.currentPlayerCount },
+        roomsWithAvailableSpots = liveRooms.count { !it.isFull },
+        isUsersLoading = usersState is UiState.Loading,
+        isRoomsLoading = roomsState is UiState.Loading,
+        usersError = (usersState as? UiState.Error)?.message,
+        roomsError = (roomsState as? UiState.Error)?.message
+    )
+}
+
+fun filterVirtualGifts(
+    gifts: List<VirtualGift>,
+    query: String,
+    statusFilter: Int,
+    effectFilter: GiftEffectType? = null
+): List<VirtualGift> {
+    val cleanQuery = query.trim().lowercase()
+    return gifts.filter { gift ->
+        val matchesStatus = when (statusFilter) {
+            1 -> gift.active
+            2 -> !gift.active
+            else -> true
+        }
+        val matchesEffect = effectFilter == null || gift.parsedEffectType == effectFilter
+        val matchesQuery = cleanQuery.isEmpty() ||
+            gift.name.lowercase().contains(cleanQuery) ||
+            gift.emoji.contains(cleanQuery) ||
+            gift.parsedEffectType.label.lowercase().contains(cleanQuery) ||
+            gift.id.lowercase().contains(cleanQuery)
+        matchesStatus && matchesEffect && matchesQuery
+    }
+}
+
+

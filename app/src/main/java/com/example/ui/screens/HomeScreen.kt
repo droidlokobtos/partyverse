@@ -605,7 +605,7 @@ fun HomeScreen(
         item {
             SectionHeader(
                 title = "Jogos de Festa",
-                subtitle = "Jogue agora com bots, amigos no sofá ou abra sala ao vivo"
+                subtitle = "Treino solo, amigos no sofá ou abra sala ao vivo"
             )
         }
 
@@ -1010,7 +1010,7 @@ fun CreateRoomDialog(
     onDismiss: () -> Unit,
     onConfirm: (title: String, gameType: GameType, maxPlayers: Int) -> Unit
 ) {
-    var title by remember { mutableStateOf("Festa Neon") }
+    var title by remember { mutableStateOf("") }
     var selectedGame by remember { mutableStateOf(initialGame) }
     var maxPlayers by remember { mutableStateOf(8) }
 
@@ -1024,6 +1024,7 @@ fun CreateRoomDialog(
                     value = title,
                     onValueChange = { if (it.length <= 40) title = it },
                     label = { Text("Nome da sala") },
+                    placeholder = { Text("Digite o nome da sala") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()

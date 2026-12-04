@@ -30,11 +30,10 @@ class ExampleRobolectricTest {
     @Test
     fun `party game content pools are valid and non-empty`() {
         assertTrue(PartyGameContent.drawPrompts.size >= 10)
-        assertTrue(PartyGameContent.drawPrompts.count { it.botStrokes.isNotEmpty() } >= 6)
+        assertTrue(PartyGameContent.drawPrompts.count { it.sketchStrokes.isNotEmpty() } >= 6)
         assertTrue(PartyGameContent.spyPairs.all { it.citizenWord != it.spyWord && it.citizenClues.isNotEmpty() && it.spyClues.isNotEmpty() })
         assertTrue(PartyGameContent.quizQuestions.all { it.options.size == 4 && it.correctIndex in 0..3 })
         assertTrue(PartyGameContent.micGrabChallenges.all { it.options.size == 3 && it.correctIndex in 0..2 && it.melodyHz.isNotEmpty() })
-        assertTrue(PartyGameContent.botChatReplies.isNotEmpty())
         assertEquals(GameType.MIC_GRAB, GameType.fromRaw("MIC_GRAB"))
     }
 
@@ -343,4 +342,117 @@ class ExampleRobolectricTest {
         val fallbackTx = com.example.data.CoinTransaction(type = "UNKNOWN_TYPE")
         assertEquals(com.example.data.CoinTransactionType.MATCH_REWARD, fallbackTx.parsedType)
     }
+
+    @Test
+    fun `admin dashboard metrics compute live Firestore totals and sync states accurately`() {
+        val loadingMetrics = com.example.data.computeAdminDashboardMetrics(
+            usersState = com.example.data.UiState.Loading,
+            userRows = emptyList(),
+            roomsState = com.example.data.UiState.Loading
+        )
+        assertTrue(loadingMetrics.isSyncing)
+        assertFalse(loadingMetrics.hasError)
+        assertEquals(0, loadingMetrics.totalUsers)
+        assertEquals(0, loadingMetrics.activeRooms)
+
+        val errorMetrics = com.example.data.computeAdminDashboardMetrics(
+            usersState = com.example.data.UiState.Error("Permissão negada"),
+            userRows = emptyList(),
+            roomsState = com.example.data.UiState.Error("Rede indisponível")
+        )
+        assertTrue(errorMetrics.hasError)
+        assertEquals("Permissão negada", errorMetrics.usersError)
+        assertEquals("Rede indisponível", errorMetrics.roomsError)
+
+        val u1 = UserProfile(id = "u1", userId = "u1", nickname = "Ana")
+        val u2 = UserProfile(id = "u2", userId = "u2", nickname = "Bruno")
+        val u3 = UserProfile(id = "u3", userId = "u3", nickname = "Carla")
+        val rows = com.example.data.buildAdminUserRows(
+            users = listOf(u1, u2, u3),
+            leaderboard = emptyList(),
+            blockedUsers = listOf(com.example.data.BlockedUser(userId = "u2", nickname = "Bruno")),
+            admins = emptyList()
+        )
+        val openRoom = com.example.data.PartyRoom(
+            id = "r1",
+            openLobby = true,
+            status = com.example.data.RoomStatus.OPEN.name,
+            memberUids = listOf("u1", "u3"),
+            maxPlayers = 6L
+        )
+        val fullActiveRoom = com.example.data.PartyRoom(
+            id = "r2",
+            openLobby = true,
+            status = com.example.data.RoomStatus.PLAYING.name,
+            memberUids = listOf("u4", "u5", "u6", "u7"),
+            maxPlayers = 4L
+        )
+        val finishedRoom = com.example.data.PartyRoom(
+            id = "r3",
+            openLobby = false,
+            status = com.example.data.RoomStatus.FINISHED.name,
+            memberUids = listOf("u8"),
+            maxPlayers = 4L
+        )
+
+        val liveMetrics = com.example.data.computeAdminDashboardMetrics(
+            usersState = com.example.data.UiState.Success(listOf(u1, u2, u3)),
+            userRows = rows,
+            roomsState = com.example.data.UiState.Success(listOf(openRoom, fullActiveRoom, finishedRoom))
+        )
+        assertFalse(liveMetrics.isSyncing)
+        assertFalse(liveMetrics.hasError)
+        assertEquals(3, liveMetrics.totalUsers)
+        assertEquals(2, liveMetrics.activeUsers)
+        assertEquals(1, liveMetrics.blockedUsers)
+        assertEquals(2, liveMetrics.activeRooms)
+        assertEquals(3, liveMetrics.totalRoomsInFirestore)
+        assertEquals(6, liveMetrics.onlinePlayersInRooms)
+        assertEquals(1, liveMetrics.roomsWithAvailableSpots)
+    }
+
+    @Test
+    fun `gift catalog filter filters by status, effect type, and search query accurately`() {
+        val star = com.example.data.VirtualGift(
+            id = "g1",
+            name = "Estrela Neon",
+            emoji = "🌟",
+            coinCost = 30L,
+            effectType = com.example.data.GiftEffectType.SPARKLE_BURST.name,
+            active = true
+        )
+        val rocket = com.example.data.VirtualGift(
+            id = "g2",
+            name = "Foguete Ciber",
+            emoji = "🚀",
+            coinCost = 120L,
+            effectType = com.example.data.GiftEffectType.ROCKET_LAUNCH.name,
+            active = false
+        )
+        val crown = com.example.data.VirtualGift(
+            id = "g3",
+            name = "Coroa VIP",
+            emoji = "👑",
+            coinCost = 500L,
+            effectType = com.example.data.GiftEffectType.CROWN_HALO.name,
+            active = true
+        )
+        val catalog = listOf(star, rocket, crown)
+
+        assertEquals(catalog, com.example.data.filterVirtualGifts(catalog, "", statusFilter = 0))
+        assertEquals(listOf(star, crown), com.example.data.filterVirtualGifts(catalog, "", statusFilter = 1))
+        assertEquals(listOf(rocket), com.example.data.filterVirtualGifts(catalog, "", statusFilter = 2))
+        assertEquals(
+            listOf(crown),
+            com.example.data.filterVirtualGifts(
+                catalog,
+                query = "coroa",
+                statusFilter = 1,
+                effectFilter = com.example.data.GiftEffectType.CROWN_HALO
+            )
+        )
+        assertEquals(listOf(rocket), com.example.data.filterVirtualGifts(catalog, query = "g2", statusFilter = 0))
+    }
 }
+
+

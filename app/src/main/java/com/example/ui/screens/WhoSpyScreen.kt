@@ -22,17 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HowToVote
-import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,14 +63,11 @@ import kotlin.random.Random
 private data class SpyParticipant(
     val name: String,
     val avatar: AvatarConfig,
-    val isSpy: Boolean,
-    val isHuman: Boolean,
-    val clue: String
+    val isSpy: Boolean
 )
 
 private enum class SpyPhase {
     PEEK_WORD,
-    GIVE_CLUE,
     VOTE,
     RESULT
 }
@@ -88,57 +82,40 @@ fun WhoSpyScreen(
 ) {
     BackHandler { onBack() }
 
-    var passPhoneMode by remember { mutableStateOf(false) }
     var localPlayerCount by remember { mutableIntStateOf(4) }
     var gameSeed by remember { mutableIntStateOf(Random.nextInt(10000)) }
 
     val pair = remember(gameSeed) { PartyGameContent.spyPairs.random() }
-    val botSpyIndex = remember(gameSeed) { Random.nextInt(1, 5) }
-    val localSpyIndex = remember(gameSeed, localPlayerCount) { Random.nextInt(0, localPlayerCount) }
+    val activeSpyIndex = remember(gameSeed, localPlayerCount) { Random.nextInt(0, localPlayerCount) }
 
-    val participants = remember(gameSeed, playerName, passPhoneMode, localPlayerCount) {
-        if (passPhoneMode) {
-            List(localPlayerCount) { idx ->
-                val isSpy = idx == localSpyIndex
-                SpyParticipant(
-                    name = if (idx == 0) playerName else "Amigo ${idx + 1}",
-                    avatar = if (idx == 0) playerAvatar else PartyGameContent.partyBots[idx % PartyGameContent.partyBots.size].avatar,
-                    isSpy = isSpy,
-                    isHuman = true,
-                    clue = "Pista falada na roda!"
+    val participants = remember(gameSeed, playerName, playerAvatar, localPlayerCount) {
+        List(localPlayerCount) { idx ->
+            val avatar = if (idx == 0) {
+                playerAvatar
+            } else {
+                AvatarConfig(
+                    skin = (idx + 1) % 6,
+                    hair = (idx * 2) % 6,
+                    hairColor = (idx + 2) % 7,
+                    eyes = idx % 6,
+                    accessory = (idx + 1) % 6,
+                    outfit = (idx + 2) % 6,
+                    aura = idx % 6
                 )
             }
-        } else {
-            val bots = PartyGameContent.partyBots.take(4)
-            val citizenClues = pair.citizenClues.shuffled()
-            val spyClues = pair.spyClues.shuffled()
-            buildList {
-                add(SpyParticipant(playerName, playerAvatar, isSpy = false, isHuman = true, clue = ""))
-                bots.forEachIndexed { idx, bot ->
-                    val actualIdx = idx + 1
-                    val isSpy = actualIdx == botSpyIndex
-                    add(
-                        SpyParticipant(
-                            name = bot.name,
-                            avatar = bot.avatar,
-                            isSpy = isSpy,
-                            isHuman = false,
-                            clue = if (isSpy) spyClues[idx % spyClues.size] else citizenClues[idx % citizenClues.size]
-                        )
-                    )
-                }
-            }
+            SpyParticipant(
+                name = if (idx == 0) playerName else "Jogador ${idx + 1}",
+                avatar = avatar,
+                isSpy = idx == activeSpyIndex
+            )
         }
     }
 
-    var phase by remember(gameSeed, passPhoneMode, localPlayerCount) { mutableStateOf(SpyPhase.PEEK_WORD) }
-    var peekTurnIndex by remember(gameSeed, passPhoneMode, localPlayerCount) { mutableIntStateOf(0) }
-    var wordVisible by remember(gameSeed, passPhoneMode, localPlayerCount) { mutableStateOf(false) }
-    var playerClue by remember(gameSeed, passPhoneMode) { mutableStateOf("") }
-    var votedIndex by remember(gameSeed, passPhoneMode) { mutableIntStateOf(-1) }
-    var resultRecorded by remember(gameSeed, passPhoneMode) { mutableStateOf(false) }
-
-    val activeSpyIndex = if (passPhoneMode) localSpyIndex else botSpyIndex
+    var phase by remember(gameSeed, localPlayerCount) { mutableStateOf(SpyPhase.PEEK_WORD) }
+    var peekTurnIndex by remember(gameSeed, localPlayerCount) { mutableIntStateOf(0) }
+    var wordVisible by remember(gameSeed, localPlayerCount) { mutableStateOf(false) }
+    var votedIndex by remember(gameSeed) { mutableIntStateOf(-1) }
+    var resultRecorded by remember(gameSeed) { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -164,8 +141,7 @@ fun WhoSpyScreen(
             }
             LiveBadge(
                 text = when (phase) {
-                    SpyPhase.PEEK_WORD -> if (passPhoneMode) "JOGADOR ${peekTurnIndex + 1}/$localPlayerCount" else "CARTA SECRETA"
-                    SpyPhase.GIVE_CLUE -> "SUA PISTA"
+                    SpyPhase.PEEK_WORD -> "JOGADOR ${peekTurnIndex + 1}/$localPlayerCount"
                     SpyPhase.VOTE -> "VOTAÇÃO"
                     SpyPhase.RESULT -> "REVELAÇÃO"
                 },
@@ -173,46 +149,26 @@ fun WhoSpyScreen(
             )
         }
 
-        // Mode Switcher (Bots vs Pass-the-Phone Sofa Party)
+        // Couch Multiplayer Banner
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
-                selected = !passPhoneMode,
-                onClick = {
-                    passPhoneMode = false
-                    gameSeed = Random.nextInt(100000)
-                },
-                label = { Text("Com Bots") },
-                leadingIcon = { Icon(Icons.Rounded.SmartToy, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = NeonCyan.copy(alpha = 0.22f),
-                    selectedLabelColor = NeonCyan
-                )
-            )
-            FilterChip(
-                selected = passPhoneMode,
-                onClick = {
-                    passPhoneMode = true
-                    gameSeed = Random.nextInt(100000)
-                },
-                label = { Text("Passar Celular (Sofá)") },
-                leadingIcon = { Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = NeonMagenta.copy(alpha = 0.22f),
-                    selectedLabelColor = NeonMagenta
-                )
+            Icon(Icons.Rounded.Groups, contentDescription = null, tint = NeonMagenta, modifier = Modifier.size(18.dp))
+            Text(
+                text = "Modo Sofá (Passar o Celular)",
+                style = MaterialTheme.typography.labelLarge,
+                color = NeonMagenta
             )
         }
 
-        if (passPhoneMode && phase == SpyPhase.PEEK_WORD && peekTurnIndex == 0 && !wordVisible) {
+        if (phase == SpyPhase.PEEK_WORD && peekTurnIndex == 0 && !wordVisible) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Amigos:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Jogadores:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 listOf(3, 4, 5, 6).forEach { count ->
                     FilterChip(
                         selected = localPlayerCount == count,
@@ -249,13 +205,11 @@ fun WhoSpyScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (passPhoneMode) {
-                                Text(
-                                    text = "Passe o celular para ${activePerson.name}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = NeonCyan
-                                )
-                            }
+                            Text(
+                                text = "Passe o celular para ${activePerson.name}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NeonCyan
+                            )
                             Icon(
                                 imageVector = if (wordVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                 contentDescription = null,
@@ -269,11 +223,7 @@ fun WhoSpyScreen(
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = if (passPhoneMode) {
-                                    "Veja sua palavra em segredo, toque para esconder e passe o celular para o próximo amigo!"
-                                } else {
-                                    "4 jogadores têm a palavra certa e 1 Espião tem uma palavra parecida. Dê uma pista sutil sem entregar tudo!"
-                                },
+                                text = "Veja sua palavra em segredo, toque para esconder e passe o celular para o próximo jogador!",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -284,14 +234,12 @@ fun WhoSpyScreen(
                 Button(
                     onClick = {
                         PartySoundEngine.playTap()
-                        if (passPhoneMode && peekTurnIndex + 1 < participants.size) {
+                        if (peekTurnIndex + 1 < participants.size) {
                             wordVisible = false
                             peekTurnIndex++
-                        } else if (passPhoneMode) {
+                        } else {
                             wordVisible = false
                             phase = SpyPhase.VOTE
-                        } else {
-                            phase = SpyPhase.GIVE_CLUE
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
@@ -302,59 +250,19 @@ fun WhoSpyScreen(
                         .testTag("spy_continue_clue_btn")
                 ) {
                     Text(
-                        text = when {
-                            passPhoneMode && peekTurnIndex + 1 < participants.size -> "Esconder e Próximo Amigo"
-                            passPhoneMode -> "Todos Viram! Ir para Votação"
-                            else -> "Memorizei! Ir para Pistas"
+                        text = if (peekTurnIndex + 1 < participants.size) {
+                            "Esconder e Próximo Jogador"
+                        } else {
+                            "Todos Viram! Ir para Votação"
                         },
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
             }
 
-            SpyPhase.GIVE_CLUE -> {
-                GlassCard(borderColor = NeonCyan.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("Sua palavra secreta: ${pair.citizenWord}", style = MaterialTheme.typography.titleMedium, color = ArcadeGold)
-                        OutlinedTextField(
-                            value = playerClue,
-                            onValueChange = { if (it.length <= 70) playerClue = it },
-                            label = { Text("Escreva uma pista sutil (sem dizer a palavra!)") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("spy_clue_input")
-                        )
-                        Button(
-                            onClick = {
-                                if (playerClue.isBlank()) playerClue = "Algo muito popular no dia a dia"
-                                PartySoundEngine.playTap()
-                                phase = SpyPhase.VOTE
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = NightVoid),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("spy_submit_clue_btn")
-                        ) {
-                            Text("Enviar Pista & Ver Todos", style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            }
-
             SpyPhase.VOTE -> {
                 Text(
-                    text = if (passPhoneMode) {
-                        "Falem suas pistas em voz alta na roda e escolham o suspeito!"
-                    } else {
-                        "Analise as pistas e toque no suspeito para votar:"
-                    },
+                    text = "Falem suas pistas em voz alta na roda e escolham o suspeito!",
                     style = MaterialTheme.typography.titleSmall,
                     color = NeonCyan
                 )
@@ -364,13 +272,12 @@ fun WhoSpyScreen(
                 ) {
                     itemsIndexed(participants) { idx, p ->
                         val selected = idx == votedIndex
-                        val clickable = passPhoneMode || !p.isHuman
                         GlassCard(
                             borderColor = if (selected) NeonMagenta else Color.White.copy(alpha = 0.14f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(22.dp))
-                                .clickable(enabled = clickable) { votedIndex = idx }
+                                .clickable { votedIndex = idx }
                                 .testTag("spy_vote_card_$idx")
                         ) {
                             Row(
@@ -383,12 +290,12 @@ fun WhoSpyScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (!passPhoneMode && p.isHuman) "${p.name} (Você)" else p.name,
+                                        text = p.name,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (idx == 0) NeonCyan else Color.White
                                     )
                                     Text(
-                                        text = "\"${if (!passPhoneMode && p.isHuman) playerClue else p.clue}\"",
+                                        text = "Pista falada na roda",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -428,7 +335,7 @@ fun WhoSpyScreen(
                             )
                         }
                     },
-                    enabled = if (passPhoneMode) votedIndex >= 0 else votedIndex > 0,
+                    enabled = votedIndex >= 0,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NeonMagenta, contentColor = Color.White),
                     modifier = Modifier

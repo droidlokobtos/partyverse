@@ -68,7 +68,7 @@ fun SpeedQuizScreen(
     var qIndex by remember(seed) { mutableIntStateOf(0) }
     var timeLeft by remember(seed) { mutableIntStateOf(12) }
     var score by remember(seed) { mutableIntStateOf(0) }
-    var rivalScore by remember(seed) { mutableIntStateOf(0) }
+    var correctCount by remember(seed) { mutableIntStateOf(0) }
     var streak by remember(seed) { mutableIntStateOf(0) }
     var selectedOption by remember(seed) { mutableIntStateOf(-1) }
     var finished by remember(seed) { mutableStateOf(false) }
@@ -79,14 +79,13 @@ fun SpeedQuizScreen(
         if (finished) return@LaunchedEffect
         if (selectedOption != -1) {
             delay(1100)
-            rivalScore += Random.nextInt(60, 145)
             if (qIndex + 1 >= totalQuestions) {
                 finished = true
-                val won = score >= rivalScore
+                val won = correctCount >= 4
                 onFinishGame(
                     score,
                     won,
-                    "Fez $score pts (rival: $rivalScore pts) no Duelo Relâmpago!"
+                    "Fez $score pts com $correctCount/$totalQuestions acertos no Duelo Relâmpago!"
                 )
             } else {
                 qIndex++
@@ -135,10 +134,10 @@ fun SpeedQuizScreen(
         }
 
         if (finished) {
-            val won = score >= rivalScore
+            val won = correctCount >= 4
             GameVictoryPanel(
                 title = if (won) "Campeão do Palco! 🎤" else "Quase lá!",
-                subtitle = "$playerName: $score pts  vs  KaioBeats: $rivalScore pts",
+                subtitle = "$playerName: $score pts • $correctCount/$totalQuestions acertos",
                 accent = if (won) VictoryMint else NeonMagenta,
                 onReplay = { seed = Random.nextInt(100000) },
                 onExit = onBack
@@ -146,7 +145,7 @@ fun SpeedQuizScreen(
             return@Column
         }
 
-        // Animated Stage + Live Score Race
+        // Animated Stage + Score Progress
         NeonEqualizerBanner(active = selectedOption == -1, modifier = Modifier.height(74.dp))
 
         Row(
@@ -154,7 +153,7 @@ fun SpeedQuizScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             NeonStatPill(Icons.Rounded.EmojiEvents, "$playerName: $score", NeonCyan)
-            NeonStatPill(Icons.Rounded.EmojiEvents, "KaioBeats: $rivalScore", NeonMagenta)
+            NeonStatPill(Icons.Rounded.Bolt, "Acertos: $correctCount/$totalQuestions", VictoryMint)
         }
 
         LinearProgressIndicator(
@@ -215,6 +214,7 @@ fun SpeedQuizScreen(
                         .clickable(enabled = !isAnswered) {
                             selectedOption = idx
                             if (idx == currentQ.correctIndex) {
+                                correctCount++
                                 streak++
                                 val speedBonus = timeLeft * 12
                                 val comboBonus = streak * 25

@@ -71,7 +71,7 @@ private enum class MicPhase {
     WARMUP,
     GRAB_READY,
     SING_LYRIC,
-    BOT_STOLE,
+    MISSED_WINDOW,
     FINISHED
 }
 
@@ -92,8 +92,8 @@ fun MicGrabScreen(
     var roundIdx by remember(seed) { mutableIntStateOf(0) }
     var phase by remember(seed) { mutableStateOf(MicPhase.WARMUP) }
     var score by remember(seed) { mutableIntStateOf(0) }
-    var rivalScore by remember(seed) { mutableIntStateOf(0) }
     var micGrabs by remember(seed) { mutableIntStateOf(0) }
+    var correctLyrics by remember(seed) { mutableIntStateOf(0) }
     var selectedVerse by remember(seed) { mutableIntStateOf(-1) }
     var statusText by remember(seed) { mutableStateOf("Escute o ritmo e prepare o dedo!") }
 
@@ -120,33 +120,29 @@ fun MicGrabScreen(
                 }
             }
             MicPhase.GRAB_READY -> {
-                // Bots react after ~2.4s if player is slow
                 delay(2400L)
                 if (phase == MicPhase.GRAB_READY) {
-                    rivalScore += 110
-                    statusText = "LunaNeon pegou o mic antes! +110 pts para ela"
+                    statusText = "Tempo esgotado! Prepare o dedo para o próximo som"
                     PartySoundEngine.playError()
-                    phase = MicPhase.BOT_STOLE
+                    phase = MicPhase.MISSED_WINDOW
                 }
             }
-            MicPhase.BOT_STOLE -> {
+            MicPhase.MISSED_WINDOW -> {
                 delay(1400L)
                 if (roundIdx + 1 >= totalRounds) {
                     phase = MicPhase.FINISHED
-                    val won = score >= rivalScore
+                    val won = score >= 360 || (micGrabs >= 3 && correctLyrics >= 2)
                     onFinishGame(
                         score,
                         won,
-                        "Pegou o mic $micGrabs/$totalRounds vezes e fez $score pts no Pegue o Mic!"
+                        "Pegou o mic $micGrabs/$totalRounds vezes ($correctLyrics acertos na letra) com $score pts!"
                     )
                 } else {
                     roundIdx++
                     phase = MicPhase.WARMUP
                 }
             }
-            MicPhase.SING_LYRIC -> {
-                // Wait for user selection (or auto advance after timeout)
-            }
+            MicPhase.SING_LYRIC -> Unit
             MicPhase.FINISHED -> Unit
         }
     }
@@ -156,12 +152,12 @@ fun MicGrabScreen(
             delay(1100L)
             if (roundIdx + 1 >= totalRounds) {
                 phase = MicPhase.FINISHED
-                val won = score >= rivalScore
+                val won = score >= 360 || (micGrabs >= 3 && correctLyrics >= 2)
                 if (won) PartySoundEngine.playSuccess()
                 onFinishGame(
                     score,
                     won,
-                    "Pegou o mic $micGrabs/$totalRounds vezes e fez $score pts no Pegue o Mic!"
+                    "Pegou o mic $micGrabs/$totalRounds vezes ($correctLyrics acertos na letra) com $score pts!"
                 )
             } else {
                 roundIdx++
@@ -196,10 +192,10 @@ fun MicGrabScreen(
         }
 
         if (phase == MicPhase.FINISHED) {
-            val won = score >= rivalScore
+            val won = score >= 360 || (micGrabs >= 3 && correctLyrics >= 2)
             GameVictoryPanel(
                 title = if (won) "Estrela do Palco! 🎤" else "Show Empolgante!",
-                subtitle = "$playerName: $score pts  vs  LunaNeon: $rivalScore pts",
+                subtitle = "$playerName: $score pts • $micGrabs/$totalRounds mics • $correctLyrics acertos",
                 accent = if (won) VictoryMint else NeonMagenta,
                 onReplay = { seed = Random.nextInt(100000) },
                 onExit = onBack
@@ -207,21 +203,21 @@ fun MicGrabScreen(
             return@Column
         }
 
-        NeonEqualizerBanner(active = phase != MicPhase.BOT_STOLE, modifier = Modifier.height(84.dp))
+        NeonEqualizerBanner(active = phase != MicPhase.MISSED_WINDOW, modifier = Modifier.height(84.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             NeonStatPill(Icons.Rounded.EmojiEvents, "$playerName: $score", NeonCyan)
-            NeonStatPill(Icons.Rounded.GraphicEq, "LunaNeon: $rivalScore", NeonMagenta)
+            NeonStatPill(Icons.Rounded.GraphicEq, "Mics: $micGrabs/$totalRounds", NeonMagenta)
         }
 
         // Lyric Stage Card
         GlassCard(
             borderColor = when (phase) {
                 MicPhase.GRAB_READY -> VictoryMint
-                MicPhase.BOT_STOLE -> AlertCoral
+                MicPhase.MISSED_WINDOW -> AlertCoral
                 else -> ElectricViolet.copy(alpha = 0.55f)
             },
             modifier = Modifier.fillMaxWidth()
@@ -275,11 +271,11 @@ fun MicGrabScreen(
                             .clickable(enabled = !answered) {
                                 selectedVerse = idx
                                 if (correct) {
+                                    correctLyrics++
                                     score += 180
                                     PartySoundEngine.triggerHaptic(haptics, HapticFeedbackType.LongPress)
                                     PartySoundEngine.playSuccess()
                                 } else {
-                                    rivalScore += 60
                                     PartySoundEngine.playError()
                                 }
                             }

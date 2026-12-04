@@ -15,7 +15,7 @@
     <string name="game_spy_title">Quem é o Espião?</string>
     <string name="game_spy_desc">Dê pistas sutis, blefe e descubra quem tem a palavra secreta</string>
     <string name="game_space_title">Lobo Espacial</string>
-    <string name="game_space_desc">Complete tarefas na nave e ejete o impostor antes da sabotagem</string>
+    <string name="game_space_desc">Complete tarefas na nave e isole a sabotagem antes da falha crítica</string>
     <string name="game_quiz_title">Duelo Relâmpago</string>
     <string name="game_quiz_desc">Bata no botão primeiro em rodadas velozes de música e cultura pop</string>
     <string name="game_mic_title">Pegue o Mic</string>
@@ -26,6 +26,6 @@
     <string name="stage_3d_desc">Gire seu avatar ou a arena de jogos em 360° e salve presets na nuvem</string>
     <string name="settings_title">Configurações</string>
     <string name="settings_subtitle">Áudio, palco 3D, salas e privacidade na nuvem</string>
-    <string name="admin_panel_title">Dashboard Admin</string>
-    <string name="admin_panel_subtitle">Métricas ao vivo, gerenciamento de usuários e moderação</string>
+    <string name="admin_panel_title">Dashboard Administrativo</string>
+    <string name="admin_panel_subtitle">Métricas ao vivo do Firestore, usuários e moderação</string>
 </resources>
